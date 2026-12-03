@@ -24,9 +24,12 @@ public sealed class CreateIntegrationRecordAndPublishEventHandler(
         });
 
 
-        await eventBus.PublishAsync(
-            new IntegrationDomainEvent(command.Id, command.Name),
-            cancellationToken);
+        for (var i = 0; i < command.EventCount; i++)
+        {
+            await eventBus.PublishAsync(
+                new IntegrationDomainEvent(command.Id, command.Name),
+                cancellationToken);
+        }
 
         return Result.Success();
     }

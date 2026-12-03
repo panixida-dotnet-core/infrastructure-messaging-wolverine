@@ -6,6 +6,10 @@ using PANiXiDA.Core.Application.Messaging.Scheduling;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Modularity;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.OutboxDispatcher;
 
+using System.Diagnostics.CodeAnalysis;
+
+using Wolverine.EntityFrameworkCore;
+
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.DependencyInjection;
 
 /// <summary>
@@ -14,15 +18,19 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.DependencyInjection;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the PANiXiDA mediator, event bus, and scheduler adapters backed by Wolverine.
+    /// Registers the PANiXiDA mediator, event bus, and scheduler adapters and enables EF Core outbox batching.
     /// </summary>
     /// <typeparam name="TDbContext">The EF Core DbContext type used by the Wolverine outbox.</typeparam>
     /// <param name="services">The application service collection.</param>
     /// <returns>The same service collection instance for fluent configuration.</returns>
-    public static IServiceCollection AddWolverineMediator<TDbContext>(
+    public static IServiceCollection AddWolverineMediator<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors |
+            DynamicallyAccessedMemberTypes.NonPublicConstructors |
+            DynamicallyAccessedMemberTypes.PublicProperties)] TDbContext>(
         this IServiceCollection services)
         where TDbContext : DbContext
     {
+        services.AddDbContextWithWolverineIntegration<TDbContext>(static _ => { });
         services.TryAddScoped<IMediator, WolverineMediator>();
         services.TryAddScoped<IEventBus, WolverineEventBus>();
         services.TryAddScoped<IOutboxDispatcher, EfCoreOutboxDispatcher<TDbContext>>();
@@ -46,6 +54,7 @@ public static class ServiceCollectionExtensions
 
         foreach (var registration in moduleRegistry.Registrations)
         {
+            registration.ConfigureDbContext(services);
             services.TryAdd(registration.OutboxDispatcher);
         }
 

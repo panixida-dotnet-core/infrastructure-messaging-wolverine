@@ -4,7 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Modularity;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.OutboxDispatcher;
 
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+
+using Wolverine.EntityFrameworkCore;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Configurations;
 
@@ -16,13 +19,16 @@ public sealed class WolverineModuleConfiguration
     private readonly List<WolverineModuleRegistration> registrations = [];
 
     /// <summary>
-    /// Registers a module DbContext, its request assembly, and optional additional handler assemblies.
+    /// Registers a module DbContext for EF Core outbox batching and selects its request and handler assemblies.
     /// </summary>
     /// <typeparam name="TDbContext">The module write DbContext type.</typeparam>
     /// <param name="requestAssembly">The assembly that contains requests owned by the module.</param>
     /// <param name="handlerAssemblies">Additional assemblies where Wolverine should discover module handlers.</param>
     /// <returns>The same configuration instance for fluent configuration.</returns>
-    public WolverineModuleConfiguration AddModule<TDbContext>(
+    public WolverineModuleConfiguration AddModule<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors |
+            DynamicallyAccessedMemberTypes.NonPublicConstructors |
+            DynamicallyAccessedMemberTypes.PublicProperties)] TDbContext>(
         Assembly requestAssembly,
         params Assembly[] handlerAssemblies)
         where TDbContext : DbContext
@@ -43,6 +49,7 @@ public sealed class WolverineModuleConfiguration
             [.. handlerAssemblies
                 .Prepend(requestAssembly)
                 .Distinct()],
+            static services => services.AddDbContextWithWolverineIntegration<TDbContext>(static _ => { }),
             ServiceDescriptor.KeyedScoped<IOutboxDispatcher, EfCoreOutboxDispatcher<TDbContext>>(
                 typeof(TDbContext))));
 

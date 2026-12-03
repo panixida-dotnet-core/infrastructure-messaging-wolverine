@@ -62,7 +62,7 @@ builder.Host.UseWolverineMediator<AppDbContext>(
     typeof(CreateUserHandler).Assembly);
 ```
 
-`AddWolverineMediator<TDbContext>()` registers PANiXiDA `IMediator`, `IEventBus`, `IScheduler`, and the EF Core outbox dispatcher.
+`AddWolverineMediator<TDbContext>()` registers PANiXiDA `IMediator`, `IEventBus`, `IScheduler`, and the EF Core outbox dispatcher. It also enables outbox batching for the registered DbContext.
 
 `UseWolverineMediator<TDbContext>()` configures Wolverine, PostgreSQL message storage, EF Core transactions, request middleware, FluentValidation validators from discovery assemblies, durable local queues, durable inbox, and durable outbox.
 
@@ -305,20 +305,11 @@ Generated option binding has been validated with Native AOT. Full Native AOT sup
 
 ## EF Core Storage
 
-The package enrolls `TDbContext` in Wolverine PostgreSQL message storage. If the application keeps Wolverine envelope tables in EF Core migrations, map them in the DbContext model:
+Register the write DbContext with its usual provider and options. The package adds Wolverine EF Core mappings for the context passed to `AddWolverineMediator<TDbContext>()` or for each context passed to `AddModule<TDbContext>()`.
 
-```csharp
-using Wolverine.EntityFrameworkCore;
+EF Core batches pending envelope inserts with business changes during the same `SaveChangesAsync` call. The batch belongs to that write DbContext. Each module's DbContext saves its own changes into the same Wolverine message store.
 
-protected override void OnModelCreating(ModelBuilder modelBuilder)
-{
-    base.OnModelCreating(modelBuilder);
-
-    modelBuilder.MapWolverineEnvelopeStorage("wolverine");
-}
-```
-
-With the modular overload, the configured message-store schema is shared by all modules. Let Wolverine managed resources own that schema, or map it in exactly one dedicated messaging migration context. Do not map the shared envelope tables in every business module DbContext.
+The runtime envelope mappings use the configured Wolverine schema. Wolverine managed resources own the tables. The mappings exclude them from EF Core migrations.
 
 ### Dead Letter Expiration
 

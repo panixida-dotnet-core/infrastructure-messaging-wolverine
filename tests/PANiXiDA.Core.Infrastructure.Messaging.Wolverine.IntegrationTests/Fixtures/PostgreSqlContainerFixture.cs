@@ -1,6 +1,7 @@
 using JasperFx.Resources;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +20,6 @@ using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Tests.SecondModule.Messag
 
 using Testcontainers.PostgreSql;
 
-using Wolverine.EntityFrameworkCore;
 using Wolverine;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests.Fixtures;
@@ -49,7 +49,8 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
         bool useModuleRouting = false,
         bool resetDatabase = true,
         Action<WolverineScheduleConfiguration>? configureSchedules = null,
-        Action<WolverineOptions>? configureWolverine = null)
+        Action<WolverineOptions>? configureWolverine = null,
+        DbCommandInterceptor? commandInterceptor = null)
     {
         container ??= new PostgreSqlBuilder("postgres:16-alpine")
             .WithDatabase("wolverine_integration_tests")
@@ -71,6 +72,15 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
             await ResetDatabaseAsync(connectionString, useModuleRouting);
         }
 
+        void ConfigureDbContext(DbContextOptionsBuilder options)
+        {
+            options.UseNpgsql(connectionString);
+            if (commandInterceptor is not null)
+            {
+                options.AddInterceptors(commandInterceptor);
+            }
+        }
+
         var hostBuilder = Host
             .CreateDefaultBuilder()
             .ConfigureServices(services =>
@@ -78,8 +88,7 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
                 services.AddSingleton(journal);
                 services.AddSingleton<ICurrentUser, IntegrationCurrentUser>();
 
-                services.AddDbContextWithWolverineIntegration<IntegrationDbContext>(
-                    options => options.UseNpgsql(connectionString));
+                services.AddDbContext<IntegrationDbContext>(ConfigureDbContext);
 
                 services.AddScoped<
                     IUnitOfWork,
@@ -92,8 +101,7 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
 
                 if (useModuleRouting)
                 {
-                    services.AddDbContextWithWolverineIntegration<SecondModuleDbContext>(
-                        options => options.UseNpgsql(connectionString));
+                    services.AddDbContext<SecondModuleDbContext>(ConfigureDbContext);
                     services.AddKeyedScoped<
                         IUnitOfWork,
                         IntegrationUnitOfWork<SecondModuleDbContext>>(

@@ -8,4 +8,5 @@ internal sealed record WolverineModuleRegistration(
     Type DbContextType,
     Assembly RequestAssembly,
     IReadOnlyList<Assembly> DiscoveryAssemblies,
+    Action<IServiceCollection> ConfigureDbContext,
     ServiceDescriptor OutboxDispatcher);
