@@ -46,9 +46,15 @@ Reference the package with its analyzer assets enabled:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine" Version="5.1.*" />
+  <PackageReference Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine" Version="6.0.*" />
 </ItemGroup>
 ```
+
+### Upgrading a shared PostgreSQL message store
+
+This release uses WolverineFx 6.68.4. Its startup migrations preserve columns, indexes and foreign keys added by newer versions.
+Before starting a Wolverine 7 host, deploy WolverineFx 6.67.1 or later to every 6.x host that migrates the same store, including any rollback images.
+See the [Wolverine migration guide](https://wolverinefx.net/guide/migration#_6-x-and-7-0-nodes-on-one-store) for deployment options.
 
 ### Minimal Setup
 
