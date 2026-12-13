@@ -2,13 +2,10 @@
     <PropertyGroup>
         <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
         <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-        <RoslynSourceDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'src', 'Generators'))</RoslynSourceDirectory>
-        <RoslynVersion>5.9.0</RoslynVersion>
-        <RoslynVersion Condition="$(MSBuildProjectDirectory.StartsWith('$(RoslynSourceDirectory)'))">5.0.0</RoslynVersion>
     </PropertyGroup>
     <ItemGroup>
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynVersion)" />
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynVersion)"
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0"
                         Condition="$(MSBuildProjectName.Contains('.CodeFixes'))" />
         <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.0.4" />
         <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="1.8.1" />
