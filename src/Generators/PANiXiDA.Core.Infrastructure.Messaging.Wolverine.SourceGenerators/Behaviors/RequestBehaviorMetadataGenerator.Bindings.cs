@@ -155,9 +155,9 @@ public sealed partial class RequestBehaviorMetadataGenerator
             .Select(contract => TypeOf(contract.OriginalDefinition))
             .Distinct()
             .OrderBy(name => name, StringComparer.Ordinal);
-        var parameters = constructors.Length == 1 && !HasTypeParameter(type) && !type.IsUnboundGenericType
+        IEnumerable<string> parameters = constructors.Length == 1 && !HasTypeParameter(type) && !type.IsUnboundGenericType
             ? constructors[0].Parameters.Select(parameter => TypeOf(parameter.Type))
-            : Enumerable.Empty<string>();
+            : [];
         registrations.Add(RequestBehaviorMetadataSourceBuilder.Call(RegisterBehaviorMethod,
             TypeOf(type), constructors.Length.ToString(CultureInfo.InvariantCulture),
             RequestBehaviorMetadataSourceBuilder.TypeArray(supported),

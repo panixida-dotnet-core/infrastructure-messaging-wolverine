@@ -53,7 +53,11 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
         source.ShouldContain("typeof(global::Behavior<global::DerivedRequest, global::PANiXiDA.Core.ResultPattern.Result>)");
         source.ShouldContain("new global::System.Type[] { typeof(global::Dependency) }");
         source.ShouldContain("typeof(global::BaseBehavior), typeof(global::DerivedRequest)");
-        var constrainedBindings = source.Split('\n')
+        const string openBehavior = "RegisterBehavior(typeof(global::Behavior<,>),";
+        const string emptyParameters = "new global::System.Type[] {  });";
+        var registrations = source.Split('\n');
+        registrations.Single(line => line.Contains(openBehavior, StringComparison.Ordinal)).ShouldEndWith(emptyParameters);
+        var constrainedBindings = registrations
             .Where(line => line.Contains("RegisterBinding(typeof(global::NeedsDefaultConstructor<,>)")).ToArray();
         constrainedBindings.ShouldNotBeEmpty();
         constrainedBindings.ShouldAllBe(line => line.EndsWith(", null);", StringComparison.Ordinal));
