@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Options;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Symbols;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
@@ -47,7 +48,9 @@ internal sealed class GenericOptionTemplates(Compilation compilation, INamedType
         {
             catalog = assembly.GetAttributes()
                 .Where(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, metadataAttribute))
-                .Select(attribute => (Key: attribute.ConstructorArguments[0].Value as string, Id: attribute.ConstructorArguments[1].Value as string))
+                .Select(attribute => (
+                    Key: attribute.ConstructorArguments[OptionBindingMetadata.KeyArgument].Value as string,
+                    Id: attribute.ConstructorArguments[OptionBindingMetadata.ValueArgument].Value as string))
                 .Where(entry => entry.Key?.StartsWith(KeyPrefix, StringComparison.Ordinal) == true && entry.Id is not null)
                 .ToLookup(entry => entry.Key!, entry => entry.Id!, StringComparer.Ordinal);
             imports.Add(assembly, catalog);

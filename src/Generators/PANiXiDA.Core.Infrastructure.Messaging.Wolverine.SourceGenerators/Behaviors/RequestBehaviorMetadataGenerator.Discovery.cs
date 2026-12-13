@@ -9,6 +9,7 @@ public sealed partial class RequestBehaviorMetadataGenerator
 {
     private const string TaskType = "System.Threading.Tasks.Task`1";
     private const string ValueTaskType = "System.Threading.Tasks.ValueTask`1";
+    private const int RequestResultTypeArgument = 0;
 
     private static HashSet<INamedTypeSymbol> DiscoverTypes(
         CSharpCompilation compilation,
@@ -75,7 +76,7 @@ public sealed partial class RequestBehaviorMetadataGenerator
             foreach (var contract in type.AllInterfaces.Where(item =>
                          SymbolEqualityComparer.Default.Equals(item.OriginalDefinition, requestContract)))
             {
-                if (contract.TypeArguments[0] is INamedTypeSymbol result &&
+                if (contract.TypeArguments[RequestResultTypeArgument] is INamedTypeSymbol result &&
                     IsAssignable(compilation, result, resultBase))
                 {
                     pairs.Add((type, result));
@@ -165,6 +166,8 @@ public sealed partial class RequestBehaviorMetadataGenerator
 
     private sealed class RequestPairComparer : IEqualityComparer<(INamedTypeSymbol Request, INamedTypeSymbol Result)>
     {
+        private const int HashMultiplier = 397;
+
         public bool Equals(
             (INamedTypeSymbol Request, INamedTypeSymbol Result) x,
             (INamedTypeSymbol Request, INamedTypeSymbol Result) y)
@@ -175,7 +178,7 @@ public sealed partial class RequestBehaviorMetadataGenerator
 
         public int GetHashCode((INamedTypeSymbol Request, INamedTypeSymbol Result) value)
         {
-            return SymbolEqualityComparer.Default.GetHashCode(value.Request) * 397 ^
+            return SymbolEqualityComparer.Default.GetHashCode(value.Request) * HashMultiplier ^
                 SymbolEqualityComparer.Default.GetHashCode(value.Result);
         }
     }

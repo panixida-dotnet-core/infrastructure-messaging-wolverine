@@ -11,6 +11,8 @@ internal sealed partial class OptionTypeDiscovery
     private const string GetAsyncEnumeratorMethod = "GetAsyncEnumerator";
     private const string MoveNextMethod = "MoveNext";
     private const string MoveNextAsyncMethod = "MoveNextAsync";
+    private const int SequenceArity = 1;
+    private const int DictionaryArity = 2;
 
     private void VisitExternalArguments(IOperation? operation, TypeSubstitutions substitutions)
     {
@@ -118,12 +120,12 @@ internal sealed partial class OptionTypeDiscovery
             .Where(element => SymbolEqualityComparer.Default.Equals(element.OriginalDefinition, keyValuePair));
         foreach (var entry in entries)
         {
-            foreach (var definition in collectionDefinitions.Where(definition => definition.Arity == 2))
+            foreach (var definition in collectionDefinitions.Where(definition => definition.Arity == DictionaryArity))
             {
                 yield return definition.Construct([.. entry.TypeArguments]);
             }
         }
-        var collections = collectionDefinitions.Where(definition => definition.Arity <= 1 &&
+        var collections = collectionDefinitions.Where(definition => definition.Arity <= SequenceArity &&
             (definition.Arity == 0 || enumerableContract.Arity != 0));
         foreach (var definition in collections)
         {

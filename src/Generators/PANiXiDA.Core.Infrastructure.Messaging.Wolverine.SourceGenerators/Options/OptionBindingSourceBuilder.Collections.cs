@@ -252,8 +252,10 @@ internal sealed partial class OptionBindingSourceBuilder
 
     private void AppendDictionary(StringBuilder body, INamedTypeSymbol type, INamedTypeSymbol dictionary)
     {
-        var key = dictionary.TypeArguments[0];
-        var value = dictionary.TypeArguments[1];
+        const int keyTypeArgument = 0;
+        const int valueTypeArgument = 1;
+        var key = dictionary.TypeArguments[keyTypeArgument];
+        var value = dictionary.TypeArguments[valueTypeArgument];
         var keyExpression = DictionaryKey(key);
         var readOnly = type.OriginalDefinition.ToDisplayString() == ReadOnlyDictionaryInterface;
         if (keyExpression is null && type.TypeKind == TypeKind.Interface)

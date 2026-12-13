@@ -17,7 +17,11 @@ public sealed partial class RequestBehaviorMetadataGenerator
     private const string RegisterBindingMethod = "RegisterBinding";
     private const string RegisterBehaviorMethod = "RegisterBehavior";
 
+    private const int RequestOnlyArity = 1;
     private const int HandlerAwareArity = 3;
+    private const int RequestTypeArgument = 0;
+    private const int ResultTypeArgument = 1;
+    private const int HandlerTypeArgument = 2;
 
     private static void AddBindings(
         CSharpCompilation compilation,
@@ -55,10 +59,10 @@ public sealed partial class RequestBehaviorMetadataGenerator
                 SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, requestContract));
             var matchingHandlers = handlers.Where(handler => handler.Type.AllInterfaces.Any(item =>
                 SymbolEqualityComparer.Default.Equals(item.OriginalDefinition, handlerContract) &&
-                    IsAssignable(compilation, pair.Request, item.TypeArguments[0]) &&
-                    SymbolEqualityComparer.Default.Equals(pair.Result, item.TypeArguments[1]) ||
+                    IsAssignable(compilation, pair.Request, item.TypeArguments[RequestTypeArgument]) &&
+                    SymbolEqualityComparer.Default.Equals(pair.Result, item.TypeArguments[ResultTypeArgument]) ||
                 SymbolEqualityComparer.Default.Equals(item.OriginalDefinition, eventHandlerContract) &&
-                    IsAssignable(compilation, pair.Request, item.TypeArguments[0]) &&
+                    IsAssignable(compilation, pair.Request, item.TypeArguments[RequestTypeArgument]) &&
                     SymbolEqualityComparer.Default.Equals(pair.Result, resultBase)) ||
                 !isRequest && handler.Messages.Any(message => IsAssignable(compilation, pair.Request, message)))
                 .Select(handler => handler.Type)
@@ -120,17 +124,18 @@ public sealed partial class RequestBehaviorMetadataGenerator
     {
         INamedTypeSymbol[] arguments = (behavior.Arity, handler) switch
         {
-            (1, _) => [pair.Request],
+            (RequestOnlyArity, _) => [pair.Request],
             (_, { } actualHandler) => [pair.Request, pair.Result, actualHandler],
             _ => [pair.Request, pair.Result]
         };
         var closed = handler is { IsStatic: true } ? null : Close(compilation, behavior, arguments);
         var supported = closed is not null &&
-            (handler is null || closed.Arity != HandlerAwareArity || SymbolEqualityComparer.Default.Equals(handler, closed.TypeArguments[2])) &&
+            (handler is null || closed.Arity != HandlerAwareArity ||
+                SymbolEqualityComparer.Default.Equals(handler, closed.TypeArguments[HandlerTypeArgument])) &&
             closed.AllInterfaces.Any(item =>
                 SymbolEqualityComparer.Default.Equals(item.OriginalDefinition, contract) &&
-                IsAssignable(compilation, pair.Request, item.TypeArguments[0]) &&
-                (contract.Arity == 1 || IsAssignable(compilation, pair.Result, item.TypeArguments[1])));
+                IsAssignable(compilation, pair.Request, item.TypeArguments[RequestTypeArgument]) &&
+                (contract.Arity == RequestOnlyArity || IsAssignable(compilation, pair.Result, item.TypeArguments[ResultTypeArgument])));
         if (supported)
         {
             AddBehavior(registrations, closed!, contracts);
