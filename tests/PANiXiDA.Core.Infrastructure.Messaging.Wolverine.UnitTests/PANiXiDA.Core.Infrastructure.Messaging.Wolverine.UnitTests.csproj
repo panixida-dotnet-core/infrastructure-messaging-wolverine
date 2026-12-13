@@ -31,7 +31,11 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../../src/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generators.csproj"
-                          OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+        <ProjectReference Include="../../src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="../../src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="../../src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.csproj"
+                          OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 </Project>

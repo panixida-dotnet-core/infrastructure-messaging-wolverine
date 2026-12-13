@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers" />
+        <InternalsVisibleTo Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes" />
+        <InternalsVisibleTo Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
+    </ItemGroup>
+</Project>

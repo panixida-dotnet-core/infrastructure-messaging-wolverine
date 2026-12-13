@@ -294,9 +294,8 @@ Requirements and limits:
 
 - Keep analyzer assets enabled. These registrations need no additional attributes, setup or `EnableConfigurationBindingGenerator` flag.
   Applications may enable Microsoft's generator for other configuration binding calls; both generators can coexist.
-- Declare concrete model types. `object`, `dynamic`, abstract models and user-defined model interfaces produce `PANWOLVSG002`, including inside collections.
-  Standard collection interfaces and `IConfigurationSection` are supported; custom interfaces extending collections also produce `PANWOLVSG002`. Runtime subtypes and configured abstract framework members (such as `CultureInfo.Calendar`) throw `NotSupportedException`.
-- Generic models whose recursive members keep expanding their type arguments produce `PANWOLVSG002`.
+- The binder supports standard collection interfaces and `IConfigurationSection`.
+- Runtime subtypes and configured abstract framework members (such as `CultureInfo.Calendar`) throw `NotSupportedException`.
 - Dictionary keys support strings, enums and integer types from `sbyte`/`byte` to `long`/`ulong`. `ISet<T>`/`IReadOnlySet<T>` bind strings and enums; concrete collections such as `HashSet<int>` also support other element types.
 - Custom `TypeConverter` types must be accessible, with a public parameterless or `System.Type` constructor; Native AOT publishing also requires their implementations to support trimming/Native AOT.
 
@@ -420,9 +419,6 @@ Missing validator registrations fail explicitly at startup without reflection sc
 Validators within each discovery assembly are registered in deterministic type-name order.
 Rebuild and republish the host together with changed discovery assemblies to regenerate
 their validator registrations.
-Validators emitted by another source generator must be compiled in a referenced project,
-such as Application, so the host can discover them. Generating them alongside Wolverine
-registrations in the same project produces diagnostic `PANWOLVSG001`.
 
 Custom behaviors can be appended or inserted before or after any behavior in the same stage:
 
@@ -483,6 +479,39 @@ dotnet test --configuration Release
 Every pull request and push to `main` runs formatting, tests, and mandatory
 SonarQube analysis. Publishing from `main` starts only after the SonarQube
 Quality Gate succeeds.
+
+## Project Structure
+
+The NuGet package supplies the Roslyn source generators, analyzer, IDE code fix and
+their shared library under `analyzers/dotnet/cs`. Wolverine's
+`dotnet run -- codegen write` command runs separately in the application host.
+
+```text
+.
+├── src/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/
+│   │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/
+│   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine/
+├── tests/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests/
+│   │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.UnitTests/
+│   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests/
+│   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Tests.SecondModule/
+│   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests/
+├── Directory.Build.props
+├── Directory.Build.targets
+├── Directory.Packages.props
+├── global.json
+├── version.json
+├── icon.png
+├── LICENSE
+└── README.md
+```
 
 ## License
 

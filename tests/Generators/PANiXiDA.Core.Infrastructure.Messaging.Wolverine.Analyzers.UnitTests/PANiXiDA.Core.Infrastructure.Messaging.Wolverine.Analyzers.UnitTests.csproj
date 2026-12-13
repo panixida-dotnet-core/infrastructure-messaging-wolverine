@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+        <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+        <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+        <PackageReference Include="Shouldly" />
+        <PackageReference Include="xunit.v3" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../../src/PANiXiDA.Core.Infrastructure.Messaging.Wolverine/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.csproj" />
+        <ProjectReference Include="../../../src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.csproj" />
+        <ProjectReference Include="../../../src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Xunit" />
+        <Using Include="Shouldly" />
+    </ItemGroup>
+</Project>
