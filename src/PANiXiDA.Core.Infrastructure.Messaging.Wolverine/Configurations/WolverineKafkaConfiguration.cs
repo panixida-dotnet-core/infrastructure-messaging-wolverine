@@ -159,7 +159,10 @@ public sealed class WolverineKafkaConfiguration
             AutoOffsetReset.Earliest => DekafOffsetReset.Earliest,
             AutoOffsetReset.Latest => DekafOffsetReset.Latest,
             AutoOffsetReset.Error => DekafOffsetReset.None,
-            _ => throw new ArgumentOutOfRangeException(nameof(option.AutoOffsetReset), option.AutoOffsetReset, "Unknown Kafka offset reset rule.")
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(option),
+                option.AutoOffsetReset,
+                $"Unknown Kafka {nameof(option.AutoOffsetReset)} value.")
         };
 
         var listener = string.IsNullOrWhiteSpace(option.BrokerName)

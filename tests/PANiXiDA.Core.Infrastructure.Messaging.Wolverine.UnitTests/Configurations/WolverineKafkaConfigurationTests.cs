@@ -376,7 +376,9 @@ public sealed class WolverineKafkaConfigurationTests
 
         var error = Should.Throw<ArgumentOutOfRangeException>(() => kafka.AddKafkaConsumer<TestConsumerOption, TestDomainEvent>());
 
-        error.ParamName.ShouldBe("AutoOffsetReset");
+        error.ParamName.ShouldBe("option");
+        error.ActualValue.ShouldBe((Confluent.Kafka.AutoOffsetReset)99);
+        error.Message.ShouldContain(nameof(TestConsumerOption.AutoOffsetReset));
     }
 
     [Theory(DisplayName = "Kafka consumers reject an invalid group protocol during configuration binding")]
