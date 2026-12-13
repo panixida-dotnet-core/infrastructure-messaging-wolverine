@@ -9,6 +9,13 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests.V
 
 public sealed class ValidatorRegistrationAnalyzerTests
 {
+    private const string PeerAssemblyPrefix = "Peer_";
+    private const string CompactGuidFormat = "N";
+    private const string PeerAssembly = "Peer";
+    private const string HostAssembly = "Host";
+    private const string ApplicationAssembly = "Application";
+    private const string HostSource = "public static class Host;";
+    private const string MissingRegistrationAssembly = "WithoutRegistrations";
     private const string TrustedPlatformAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
     private const string DiagnosticCategory = "PWolverine";
     private const string FluentValidationFile = "FluentValidation.dll";
@@ -19,19 +26,19 @@ public sealed class ValidatorRegistrationAnalyzerTests
     private const string PeerValidatorSource = "public sealed class PeerValidator : FluentValidation.AbstractValidator<string>;";
 
     [Theory(DisplayName = "Only unregistered concrete validators emitted by peer generators produce a diagnostic")]
-    [InlineData("public static class Host;", PeerValidatorSource, true)]
-    [InlineData("public static class Host;", "public class Container<T> { public sealed class Nested : FluentValidation.AbstractValidator<string>; }", false)]
-    [InlineData("public static class Host;", "public class Container { public sealed class Nested : FluentValidation.AbstractValidator<string>; }", true)]
+    [InlineData(HostSource, PeerValidatorSource, true)]
+    [InlineData(HostSource, "public class Container<T> { public sealed class Nested : FluentValidation.AbstractValidator<string>; }", false)]
+    [InlineData(HostSource, "public class Container { public sealed class Nested : FluentValidation.AbstractValidator<string>; }", true)]
     [InlineData(PeerValidatorSource, "public static class Generated;", false)]
     [InlineData("public partial class PeerValidator;", "public partial class PeerValidator : FluentValidation.AbstractValidator<string>;", true)]
-    [InlineData("public static class Host;", "public abstract class BaseValidator : FluentValidation.AbstractValidator<string>;", false)]
-    [InlineData("public static class Host;", "public class GenericValidator<T> : FluentValidation.AbstractValidator<T>;", false)]
+    [InlineData(HostSource, "public abstract class BaseValidator : FluentValidation.AbstractValidator<string>;", false)]
+    [InlineData(HostSource, "public class GenericValidator<T> : FluentValidation.AbstractValidator<T>;", false)]
     public async Task AnalyzerShouldRejectUnregisteredPeerValidators(
         string source,
         string peerSource,
         bool missing)
     {
-        var compilation = CreateCompilation(source, "Peer_" + Guid.NewGuid().ToString("N"));
+        var compilation = CreateCompilation(source, PeerAssemblyPrefix + Guid.NewGuid().ToString(CompactGuidFormat));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             new ValidatorRegistrationGenerator().AsSourceGenerator(),
             new PeerValidatorGenerator(peerSource).AsSourceGenerator());
@@ -53,7 +60,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
         bool includeAdapter,
         bool includeFluentValidation)
     {
-        var compilation = CreateCompilation("public static class Host;", "WithoutRegistrations", includeAdapter);
+        var compilation = CreateCompilation(HostSource, MissingRegistrationAssembly, includeAdapter);
         if (!includeFluentValidation)
         {
             compilation = compilation.RemoveReferences(compilation.References.Single(reference =>
@@ -69,12 +76,12 @@ public sealed class ValidatorRegistrationAnalyzerTests
     [Fact(DisplayName = "A peer validator in a compiled reference does not produce a local diagnostic")]
     public async Task AnalyzerShouldAcceptReferencedPeerValidators()
     {
-        var application = CreateCompilation("public static class Application;", "Application", includeAdapter: false);
+        var application = CreateCompilation("public static class Application;", ApplicationAssembly, includeAdapter: false);
         GeneratorDriver peer = CSharpGeneratorDriver.Create(new PeerValidatorGenerator(PeerValidatorSource));
         peer.RunGeneratorsAndUpdateCompilation(application, out var generated, out _, TestContext.Current.CancellationToken);
         using var image = new MemoryStream();
         generated.Emit(image, cancellationToken: TestContext.Current.CancellationToken).Success.ShouldBeTrue();
-        var host = CreateCompilation("public static class Host;", "Host").AddReferences(MetadataReference.CreateFromImage(image.ToArray()));
+        var host = CreateCompilation(HostSource, HostAssembly).AddReferences(MetadataReference.CreateFromImage(image.ToArray()));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ValidatorRegistrationGenerator());
         driver.RunGeneratorsAndUpdateCompilation(host, out var output, out _, TestContext.Current.CancellationToken);
 
@@ -89,7 +96,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
     [InlineData(false)]
     public async Task AnalyzerShouldRecognizeLegacyRegistrationTrees(bool sameAssembly)
     {
-        var compilation = CreateCompilation(PeerValidatorSource, "Peer");
+        var compilation = CreateCompilation(PeerValidatorSource, PeerAssembly);
         var identity = sameAssembly ? compilation.Assembly.Identity.ToString() : "OtherAssembly";
         var registration = $$"""
             file static class GeneratedWolverineValidators

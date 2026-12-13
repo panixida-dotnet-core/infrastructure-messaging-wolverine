@@ -7,6 +7,7 @@ public sealed partial class OptionBindingSourceBuilderTests
     [Theory(DisplayName = "Option generator compiles multi-segment configuration aliases")]
     [InlineData("nested:value")]
     [InlineData("nested:deeper:value")]
+    [InlineData("nested:{0}:value")]
     public void GeneratorShouldResolveNestedAliases(string alias)
     {
         var compilation = CreateCompilation($$"""

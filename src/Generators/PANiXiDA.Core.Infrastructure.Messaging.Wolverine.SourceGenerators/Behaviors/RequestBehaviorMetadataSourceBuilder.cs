@@ -10,24 +10,38 @@ internal static class RequestBehaviorMetadataSourceBuilder
     private const string BatchSuffix = "Batch";
     private const int StatementsPerMethod = 256;
 
+    private const string RegistryPrefix = RequestBehaviorMetadataNames.QualifiedRegistry + ".";
+    private const string TypeArrayPrefix = "new global::System.Type[] { ";
+    private const string TypeArraySuffix = " }";
+    private const char StatementEnd = ';';
+    private const string EmptyCall = "();";
+    private const string BatchMethod = "\n    private static void {0}()\n    {{\n";
+    private const string Header = $$"""
+        #nullable enable
+        {{GeneratedSource.DisableInitializerWarning}}
+
+        {{GeneratedSource.Attribute}}
+        file static class GeneratedWolverineRequestBehaviors
+        {
+        {{GeneratedSource.ModuleInitializer}}
+
+        """;
+
+    internal static string Call(string method, params string?[] arguments)
+    {
+        var supplied = arguments.Where(argument => argument is not null);
+        return GeneratedSource.Invoke(method, string.Join(GeneratedSource.ArgumentSeparator, supplied)) + StatementEnd;
+    }
+
+    internal static string TypeArray(IEnumerable<string> types)
+        => TypeArrayPrefix + string.Join(GeneratedSource.ArgumentSeparator, types) + TypeArraySuffix;
+
     internal static string Build(IEnumerable<string> registrations)
     {
-        var source = new StringBuilder($$"""
-            #nullable enable
-            #pragma warning disable CA2255
-
-            {{GeneratedSource.Attribute}}
-            file static class GeneratedWolverineRequestBehaviors
-            {
-                [global::System.Runtime.CompilerServices.ModuleInitializer]
-                internal static void Initialize()
-                {
-
-            """);
-
+        var source = new StringBuilder(Header);
         var methods = new StringBuilder();
         var calls = AppendMethods(methods, registrations.Select(registration =>
-            RequestBehaviorMetadataNames.QualifiedRegistry + "." + registration), BatchPrefix);
+            RegistryPrefix + registration), BatchPrefix);
         var level = 0;
         while (calls.Count > StatementsPerMethod)
         {
@@ -37,13 +51,13 @@ internal static class RequestBehaviorMetadataSourceBuilder
 
         foreach (var call in calls)
         {
-            source.Append("        ").Append(call).Append('\n');
+            source.Append(GeneratedSource.StatementIndent).Append(call).Append(GeneratedSource.NewLine);
         }
 
         return source
-            .Append("    }\n")
+            .Append(GeneratedSource.EndMethod)
             .Append(methods)
-            .Append("}\n")
+            .Append(GeneratedSource.EndType)
             .ToString();
     }
 
@@ -57,21 +71,21 @@ internal static class RequestBehaviorMetadataSourceBuilder
             {
                 if (statementIndex > 0)
                 {
-                    source.Append("    }\n");
+                    source.Append(GeneratedSource.EndMethod);
                 }
 
                 var methodName = methodPrefix + calls.Count.ToString(CultureInfo.InvariantCulture);
-                calls.Add(methodName + "();");
-                source.Append("\n    private static void ").Append(methodName).Append("()\n    {\n");
+                calls.Add(methodName + EmptyCall);
+                source.AppendFormat(CultureInfo.InvariantCulture, BatchMethod, methodName);
             }
 
-            source.Append("        ").Append(statement).Append('\n');
+            source.Append(GeneratedSource.StatementIndent).Append(statement).Append(GeneratedSource.NewLine);
             statementIndex++;
         }
 
         if (statementIndex > 0)
         {
-            source.Append("    }\n");
+            source.Append(GeneratedSource.EndMethod);
         }
 
         return calls;

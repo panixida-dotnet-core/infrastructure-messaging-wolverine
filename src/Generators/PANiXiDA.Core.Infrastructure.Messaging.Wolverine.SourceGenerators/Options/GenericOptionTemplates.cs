@@ -73,9 +73,9 @@ internal sealed class GenericOptionTemplates(Compilation compilation, INamedType
             {
                 foreach (var id in types)
                 {
-                    source.Append(OptionBindingNames.AssemblyMetadataPrefix)
-                        .Append(SymbolDisplay.FormatLiteral(KeyPrefix + target.GetDocumentationCommentId(), true)).Append(", ")
-                        .Append(SymbolDisplay.FormatLiteral(id, true)).Append(")]\n");
+                    source.AppendFormat(OptionBindingNames.AssemblyMetadata,
+                        SymbolDisplay.FormatLiteral(KeyPrefix + target.GetDocumentationCommentId(), true),
+                        SymbolDisplay.FormatLiteral(id, true));
                 }
             }
         }

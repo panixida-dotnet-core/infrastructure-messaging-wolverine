@@ -29,18 +29,36 @@ internal sealed partial class OptionBindingSourceBuilder
     private const string Int128ConverterName = "Int128Converter";
     private const string UInt128ConverterName = "UInt128Converter";
 
+    private const string DeclareConversionProbe = "        bool? {0} = null;\n";
+    private const string ValidateAssignmentArgument = ", validateAssignment: true";
+    private const string ConversionProbeArgument = ", conversionProbe: {0}{1}";
+    private const string EmptyValueCondition = "global::System.String.IsNullOrEmpty({0}.Value) || ";
+    private const string ProbeConverter = "{0}({1} ??= ((global::System.ComponentModel.TypeConverter){2}).CanConvertFrom(typeof(string))) == true";
+
+    private const string ConverterFactorySignature = """
+            private static global::System.ComponentModel.TypeConverter {0}()
+            {{
+
+        """;
+
+    private const string ReturnConverter = "return {0};";
+    private const string LookupConverter = GetConverterMethod + "<{0}>(static () => {1}())";
+    private const string ConvertEnum = "({0})new global::System.ComponentModel.EnumConverter(typeof({0})).ConvertFromInvariantString(value)!";
+    private const string ConvertUri = "({0})new global::System.UriTypeConverter().ConvertFromInvariantString(value)!";
+    private const string ConvertScalar = "({0})new global::System.ComponentModel.{1}().ConvertFromInvariantString(value)!";
+
     private void AppendConversionProbe(StringBuilder body, ITypeSymbol type, string variable = ConversionVariable)
     {
         if (GetCustomConverter(type) is not null)
         {
-            body.Append($"        bool? {variable} = null;\n");
+            body.AppendFormat(DeclareConversionProbe, variable);
         }
     }
 
     private string ConversionArgument(ITypeSymbol type, string variable = ConversionVariable, bool validateAssignment = false)
     {
-        var assignment = validateAssignment ? ", validateAssignment: true" : string.Empty;
-        return GetCustomConverter(type) is null ? string.Empty : $", conversionProbe: {variable}{assignment}";
+        var assignment = validateAssignment ? ValidateAssignmentArgument : string.Empty;
+        return GetCustomConverter(type) is null ? string.Empty : string.Format(ConversionProbeArgument, variable, assignment);
     }
 
     private string ScalarConversionCondition(ITypeSymbol type, string section, string probe = ConversionVariable)
@@ -48,8 +66,8 @@ internal sealed partial class OptionBindingSourceBuilder
         var converter = GetCustomConverter(type);
         if (converter is not null)
         {
-            var nullValue = IsNullable(type) ? $"global::System.String.IsNullOrEmpty({section}.Value) || " : string.Empty;
-            return $"{nullValue}({probe} ??= ((global::System.ComponentModel.TypeConverter){converter}).CanConvertFrom(typeof(string))) == true";
+            var nullValue = IsNullable(type) ? string.Format(EmptyValueCondition, section) : string.Empty;
+            return string.Format(ProbeConverter, nullValue, probe, converter);
         }
 
         return CanConvertScalar(type) ? GeneratedSource.TrueLiteral : GeneratedSource.FalseLiteral;
@@ -70,15 +88,15 @@ internal sealed partial class OptionBindingSourceBuilder
 
         if (!converterMethods.TryGetValue(converter, out var method))
         {
-            method = $"{ConverterMethodPrefix}{optionIndex}_{converterMethods.Count}";
+            method = string.Format(MethodNameFormat, ConverterMethodPrefix, optionIndex, converterMethods.Count);
             converterMethods.Add(converter, method);
-            source.Append($"    private static global::System.ComponentModel.TypeConverter {method}()\n    {{\n");
-            AppendInvocation(source, $"return {converter};");
-            source.Append(EndMethod);
+            source.AppendFormat(ConverterFactorySignature, method);
+            AppendInvocation(source, string.Format(ReturnConverter, converter));
+            source.Append(GeneratedSource.EndMethod);
         }
 
         var convertedType = IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
-        return $"{GetConverterMethod}<{Name(convertedType)}>(static () => {method}())";
+        return string.Format(LookupConverter, Name(convertedType), method);
     }
 
     private static bool CanConvertScalar(ITypeSymbol type)
@@ -109,12 +127,12 @@ internal sealed partial class OptionBindingSourceBuilder
         var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         if (type.TypeKind == TypeKind.Enum)
         {
-            return $"({typeName})new global::System.ComponentModel.EnumConverter(typeof({typeName})).ConvertFromInvariantString(value)!";
+            return string.Format(ConvertEnum, typeName);
         }
 
         if (type.ToDisplayString() == UriTypeName)
         {
-            return $"({typeName})new global::System.UriTypeConverter().ConvertFromInvariantString(value)!";
+            return string.Format(ConvertUri, typeName);
         }
 
         var converter = type.SpecialType switch
@@ -149,6 +167,6 @@ internal sealed partial class OptionBindingSourceBuilder
                 _ => null,
             },
         };
-        return converter is null ? null : $"({typeName})new global::System.ComponentModel.{converter}().ConvertFromInvariantString(value)!";
+        return converter is null ? null : string.Format(ConvertScalar, typeName, converter);
     }
 }

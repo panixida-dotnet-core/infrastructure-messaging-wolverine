@@ -7,14 +7,66 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 
 internal sealed partial class OptionBindingSourceBuilder
 {
+    private const char ConfigurationPathSeparator = ':';
     private const string GetterSuffix = "Get";
     private const string SetterSuffix = "Set";
     private const string PropertyValuePrefix = "value";
 
+    private const string IndexChildSections = $$"""
+                var children = new {{Collections}}Dictionary<string, {{Section}}>(global::System.StringComparer.OrdinalIgnoreCase);
+                foreach (var child in section.GetChildren()) children[child.Key] = child;
+
+        """;
+
+    private const string RejectAbstractMember = "        if (hasChild{0}) throw new global::System.NotSupportedException($\"The framework property {1} at '{{child{0}.Path}}' requires a concrete configuration model.\");\n";
+    private const string InitialValueArgument = ", getInitialValue: () => {0}";
+    private const string ExistingInstanceCondition = "!created && ";
+    private const string CreatedInstanceCondition = "created || ";
+
+    private const string PropertyDeclaration = """
+                var changed{0} = false;
+                {1} {2} = {3}hasChild{0}
+
+        """;
+
+    private const string BindProperty = "            ? {0}(child{1}, {2}, out changed{1}, {3}{4}{5})\n";
+    private const string DefaultPropertyValue = "            : {0};\n";
+    private const string CheckPropertyAssignment = "        if ({0}{1} is not null || changed{2})\n";
+    private const string BeginAssignment = "        {\n";
+    private const string InvokeSetter = "{0}({1}option, {2});";
+    private const string SetterIndent = "            ";
+    private const string PropertyReceiver = "(({0})option)";
+    private const string AssignProperty = "{0}.@{1} = {2};";
+    private const string ChildLookup = "children.TryGetValue({0}, out _)";
+    private const string NestedChildLookup = "global::System.Linq.Enumerable.Any(section.GetSection({0}).GetChildren(), child => global::System.String.Equals(child.Key, {1}, global::System.StringComparison.OrdinalIgnoreCase))";
+
+    private const string ResolvePropertySection = """
+                var hasChild{0} = {1};
+                var child{0} = hasChild{0} ? section.GetSection({2}) : default;
+
+        """;
+
+    private const string ReadProperty = "return {0}.@{1};";
+
+    private const string GetterSignature = """
+            private static {0} {1}({2}{3} option)
+            {{
+
+        """;
+
+    private const string ReadOnlyArrayInitialValue = "!IsNullValue({0}) && {0}.Value is null && global::System.Linq.Enumerable.Any({0}.GetChildren()) ? default : {1}";
+    private const string ArrayInitialValue = "global::System.Linq.Enumerable.Any({0}.GetChildren()) || !global::System.String.IsNullOrEmpty({0}.Value) ? default : {1}";
+    private const string ReadOnlyLeaf = "!global::System.String.IsNullOrEmpty({0}.Value) && !global::System.Linq.Enumerable.Any({0}.GetChildren())";
+    private const string OrOperator = " || ";
+    private const string NullableInitialValue = "{0}.Value is not null || IsNullValue({0}) || !global::System.Linq.Enumerable.Any({0}.GetChildren()) ? default : {1}";
+    private const string SkipNullValue = "IsNullValue({0}) || ";
+    private const string ConvertedInitialValue = "{0}{1}({2}.Value is not null || IsNullValue({2}) || !global::System.Linq.Enumerable.Any({2}.GetChildren())) && ({3}) ? default : {4}";
+    private const string ComplexInitialValue = "{0}IsNullValue({1}) || ({1}.Value is null && !global::System.Linq.Enumerable.Any({1}.GetChildren())) ? default : {2}";
+    private const string ReadOnlyInitialValue = "{0} ? default : {1}";
+
     private void AppendProperties(StringBuilder body, INamedTypeSymbol type, string method, string[] parameters)
     {
-        body.Append($"        var children = new {Collections}Dictionary<string, {Section}>(global::System.StringComparer.OrdinalIgnoreCase);\n")
-            .Append("        foreach (var child in section.GetChildren()) children[child.Key] = child;\n");
+        body.Append(IndexChildSections);
         var index = 0;
         foreach (var property in GetProperties(type))
         {
@@ -30,22 +82,23 @@ internal sealed partial class OptionBindingSourceBuilder
         AppendPropertySection(body, property, index);
         if (IsAbstractFrameworkMember(property))
         {
-            body.Append($"        if (hasChild{index}) throw new global::System.NotSupportedException($\"The framework property {property.Name} at '{{child{index}.Path}}' requires a concrete configuration model.\");\n");
+            body.AppendFormat(RejectAbstractMember, index, property.Name);
             return;
         }
-        var receiver = property.ContainingType.IsValueType ? "ref " + OptionVariable : OptionVariable;
-        var getter = AppendGetter(property, method + GetterSuffix + index) + "(" + receiver + ")";
+        var receiver = property.ContainingType.IsValueType ? ReferenceModifier + OptionVariable : OptionVariable;
+        var getter = GeneratedSource.Invoke(AppendGetter(property, method + GetterSuffix + index), receiver);
         var probe = ConversionVariable + index;
         AppendConversionProbe(body, property.Type, probe);
         var initial = InitialValue(property.Type, ChildVariable + index, getter, probe, readOnly: !writable);
         var byteArray = IsByteArray(property.Type);
         var initialArgument = byteArray ? DefaultValue : initial;
-        var initialGetter = byteArray ? $", getInitialValue: () => {initial}" : string.Empty;
+        var initialGetter = byteArray ? string.Format(InitialValueArgument, initial) : string.Empty;
         var value = PropertyValuePrefix + index;
-        body.Append($"        var changed{index} = false;\n")
-            .Append($"        {Name(property.Type)} {value} = {(constructorBound ? "!created && " : string.Empty)}hasChild{index}\n")
-            .Append($"            ? {Build(property.Type)}(child{index}, {initialArgument}, out changed{index}, {(writable ? GeneratedSource.FalseLiteral : GeneratedSource.TrueLiteral)}{ConversionArgument(property.Type, probe, validateAssignment: writable)}{initialGetter})\n")
-            .Append($"            : {(writable ? getter : DefaultValue)};\n");
+        body.AppendFormat(PropertyDeclaration, index, Name(property.Type), value, constructorBound ? ExistingInstanceCondition : string.Empty)
+            .AppendFormat(BindProperty, Build(property.Type), index, initialArgument,
+                writable ? GeneratedSource.FalseLiteral : GeneratedSource.TrueLiteral,
+                ConversionArgument(property.Type, probe, validateAssignment: writable), initialGetter)
+            .AppendFormat(DefaultPropertyValue, writable ? getter : DefaultValue);
         if (!writable)
         {
             return;
@@ -53,12 +106,12 @@ internal sealed partial class OptionBindingSourceBuilder
 
         if (property.Type.IsReferenceType || IsNullable(property.Type))
         {
-            body.Append($"        if ({(constructorBound ? "created || " : string.Empty)}{value} is not null || changed{index})\n");
+            body.AppendFormat(CheckPropertyAssignment, constructorBound ? CreatedInstanceCondition : string.Empty, value, index);
         }
 
-        body.Append("        {\n");
+        body.Append(BeginAssignment);
         AppendSetter(body, type, property, method + SetterSuffix + index, value);
-        body.Append("        }\n");
+        body.Append(EndBlock);
     }
 
     private bool IsAbstractFrameworkMember(IPropertySymbol property)
@@ -72,9 +125,9 @@ internal sealed partial class OptionBindingSourceBuilder
     {
         if (property.SetMethod!.IsInitOnly)
         {
-            var reference = property.ContainingType.IsValueType ? "ref " : string.Empty;
+            var reference = property.ContainingType.IsValueType ? ReferenceModifier : string.Empty;
             var setter = AppendAccessor(property.SetMethod, method);
-            AppendInvocation(body, $"{setter}({reference}option, {value});", indent: "            ");
+            AppendInvocation(body, string.Format(InvokeSetter, setter, reference, value), indent: SetterIndent);
         }
         else
         {
@@ -82,9 +135,9 @@ internal sealed partial class OptionBindingSourceBuilder
             if (!property.IsStatic)
             {
                 receiver = SymbolEqualityComparer.Default.Equals(type, property.ContainingType)
-                    ? OptionVariable : $"(({Name(property.ContainingType)})option)";
+                    ? OptionVariable : string.Format(PropertyReceiver, Name(property.ContainingType));
             }
-            AppendInvocation(body, $"{receiver}.@{property.Name} = {value};", indent: "            ");
+            AppendInvocation(body, string.Format(AssignProperty, receiver, property.Name, value), indent: SetterIndent);
         }
     }
 
@@ -98,8 +151,8 @@ internal sealed partial class OptionBindingSourceBuilder
             key = property.Name;
         }
         var literal = SymbolDisplay.FormatLiteral(key, true);
-        var lookup = $"children.TryGetValue({literal}, out _)";
-        var separator = key.LastIndexOf(':');
+        var lookup = string.Format(ChildLookup, literal);
+        var separator = key.LastIndexOf(ConfigurationPathSeparator);
         if (Name(property.Type) == Section)
         {
             lookup = GeneratedSource.TrueLiteral;
@@ -108,19 +161,18 @@ internal sealed partial class OptionBindingSourceBuilder
         {
             var parent = SymbolDisplay.FormatLiteral(key.Substring(0, separator), true);
             var childKey = SymbolDisplay.FormatLiteral(key.Substring(separator + 1), true);
-            lookup = $"global::System.Linq.Enumerable.Any(section.GetSection({parent}).GetChildren(), child => global::System.String.Equals(child.Key, {childKey}, global::System.StringComparison.OrdinalIgnoreCase))";
+            lookup = string.Format(NestedChildLookup, parent, childKey);
         }
-        body.Append($"        var hasChild{index} = {lookup};\n")
-            .Append($"        var child{index} = hasChild{index} ? section.GetSection({literal}) : default;\n");
+        body.AppendFormat(ResolvePropertySection, index, lookup, literal);
     }
 
     private string AppendGetter(IPropertySymbol property, string method)
     {
         var body = new StringBuilder();
-        var reference = property.ContainingType.IsValueType ? "ref " : string.Empty;
-        AppendInvocation(body, $"return {(property.IsStatic ? Name(property.ContainingType) : OptionVariable)}.@{property.Name};");
-        source.Append($"    private static {Name(property.Type)} {method}({reference}{Name(property.ContainingType)} option)\n    {{\n")
-            .Append(body).Append(EndMethod);
+        var reference = property.ContainingType.IsValueType ? ReferenceModifier : string.Empty;
+        AppendInvocation(body, string.Format(ReadProperty, property.IsStatic ? Name(property.ContainingType) : OptionVariable, property.Name));
+        source.AppendFormat(GetterSignature, Name(property.Type), method, reference, Name(property.ContainingType))
+            .Append(body).Append(GeneratedSource.EndMethod);
         return method;
     }
 
@@ -128,31 +180,31 @@ internal sealed partial class OptionBindingSourceBuilder
     {
         if (IsByteArray(type))
         {
-            return readOnly ? $"!IsNullValue({child}) && {child}.Value is null && global::System.Linq.Enumerable.Any({child}.GetChildren()) ? default : {getter}" : getter;
+            return readOnly ? string.Format(ReadOnlyArrayInitialValue, child, getter) : getter;
         }
         if (readOnly && IsArrayLike(type))
         {
-            return $"global::System.Linq.Enumerable.Any({child}.GetChildren()) || !global::System.String.IsNullOrEmpty({child}.Value) ? default : {getter}";
+            return string.Format(ArrayInitialValue, child, getter);
         }
-        var readOnlyLeaf = $"!global::System.String.IsNullOrEmpty({child}.Value) && !global::System.Linq.Enumerable.Any({child}.GetChildren())";
-        var skipGetter = readOnly ? readOnlyLeaf + " || " : string.Empty;
+        var readOnlyLeaf = string.Format(ReadOnlyLeaf, child);
+        var skipGetter = readOnly ? readOnlyLeaf + OrOperator : string.Empty;
         var conversion = ScalarConversionCondition(type, child, probe);
         if (conversion == GeneratedSource.TrueLiteral)
         {
             return GetConversion(type) is not null
-                ? $"{child}.Value is not null || IsNullValue({child}) || !global::System.Linq.Enumerable.Any({child}.GetChildren()) ? default : {getter}"
+                ? string.Format(NullableInitialValue, child, getter)
                 : DefaultValue;
         }
         if (conversion != GeneratedSource.FalseLiteral)
         {
-            var nullValue = IsNullable(type) ? $"IsNullValue({child}) || " : string.Empty;
-            return $"{skipGetter}{nullValue}({child}.Value is not null || IsNullValue({child}) || !global::System.Linq.Enumerable.Any({child}.GetChildren())) && ({conversion}) ? default : {getter}";
+            var nullValue = IsNullable(type) ? string.Format(SkipNullValue, child) : string.Empty;
+            return string.Format(ConvertedInitialValue, skipGetter, nullValue, child, conversion, getter);
         }
         if (IsNullable(type))
         {
-            return $"{skipGetter}IsNullValue({child}) || ({child}.Value is null && !global::System.Linq.Enumerable.Any({child}.GetChildren())) ? default : {getter}";
+            return string.Format(ComplexInitialValue, skipGetter, child, getter);
         }
-        return readOnly ? $"{readOnlyLeaf} ? default : {getter}" : getter;
+        return readOnly ? string.Format(ReadOnlyInitialValue, readOnlyLeaf, getter) : getter;
     }
 
     private static bool IsByteArray(ITypeSymbol type)

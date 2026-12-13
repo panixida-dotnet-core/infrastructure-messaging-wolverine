@@ -9,6 +9,9 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.O
 
 public sealed partial class OptionAccessibilityCodeFixProviderTests
 {
+    private const string SecondFile = "Second.cs";
+    private const string PeerProject = "Peer";
+
     [Theory(DisplayName = "Fix All updates every safe option class within the selected scope")]
     [InlineData(FixAllScope.Document)]
     [InlineData(FixAllScope.Project)]
@@ -24,8 +27,8 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
                 private class Second : RecurringCommandOption;
             }
             """);
-        var second = workspace.AddDocument(SimpleOptions, "Second.cs", first.Project);
-        var other = workspace.AddDocument(SimpleOptions, project: workspace.AddProject("Peer"));
+        var second = workspace.AddDocument(SimpleOptions, SecondFile, first.Project);
+        var other = workspace.AddDocument(SimpleOptions, project: workspace.AddProject(PeerProject));
         var document = workspace.Current.GetDocument(first.Id)!;
         var context = new FixAllContext(document, workspace.Provider, scope, nameof(OptionAccessibilityCodeFixProvider),
             workspace.Provider.FixableDiagnosticIds, workspace, OptionWorkspace.Token);

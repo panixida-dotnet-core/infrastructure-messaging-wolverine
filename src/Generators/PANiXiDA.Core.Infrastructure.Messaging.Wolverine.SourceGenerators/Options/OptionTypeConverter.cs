@@ -8,6 +8,10 @@ internal static class OptionTypeConverter
     private const string ConverterBaseType = "System.ComponentModel.TypeConverter";
     private const string TypeMetadataName = "System.Type";
 
+    private const string InvalidConverterMessage = "TypeConverter for '{0}' must be an accessible concrete TypeConverter with a public parameterless or System.Type constructor";
+    private const string ConstructTypedConverter = "new {0}(typeof({1}))";
+    private const string ConstructConverter = "new {0}()";
+
     internal static string? GetConstruction(ITypeSymbol type, Compilation compilation, out string? error)
     {
         error = null;
@@ -23,7 +27,7 @@ internal static class OptionTypeConverter
         }
 
         var argument = attribute.ConstructorArguments.FirstOrDefault().Value;
-        if (argument is null or "")
+        if (argument is null or string { Length: 0 })
         {
             return null;
         }
@@ -47,7 +51,7 @@ internal static class OptionTypeConverter
             }
         }
 
-        error = $"TypeConverter for '{type}' must be an accessible concrete TypeConverter with a public parameterless or System.Type constructor";
+        error = string.Format(InvalidConverterMessage, type);
         return null;
     }
 
@@ -90,11 +94,11 @@ internal static class OptionTypeConverter
             SymbolEqualityComparer.Default.Equals(candidate.Parameters[0].Type, typeSymbol));
         if (constructor is not null)
         {
-            return $"new {converter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}(typeof({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}))";
+            return string.Format(ConstructTypedConverter, converter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
         }
 
         return constructors.Any(candidate => candidate.Parameters.Length == 0)
-            ? $"new {converter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}()"
+            ? string.Format(ConstructConverter, converter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
             : null;
     }
 }

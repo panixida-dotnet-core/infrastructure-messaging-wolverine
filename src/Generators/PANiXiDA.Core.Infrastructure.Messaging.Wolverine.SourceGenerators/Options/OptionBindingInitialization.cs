@@ -15,44 +15,95 @@ internal sealed class OptionBindingInitialization
     private const string BindingsType = "GeneratedWolverineOptionBindings";
     private const string BindingsAttribute = BindingsType + "Attribute";
 
-    private readonly StringBuilder metadata = new();
-    private readonly StringBuilder methods = new();
-    private readonly StringBuilder source = new($$"""
+    private const string Registration = "        " + RegisterMethod + "<{0}>(static section => {1}(section, default), typeof(" + BindingsType + ").Assembly);\n";
+    private const string BindingMetadata = "[assembly: " + BindingsAttribute + "(typeof({0}))]\n";
+
+    private const string ExcludeFromCoverage = "[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]";
+    private const string Header = $$"""
         #nullable disable
-        #pragma warning disable CA2255, CS0618
+        {{GeneratedSource.DisableInitializerWarning}}, CS0618
 
         {{GeneratedSource.Attribute}}
-        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        {{ExcludeFromCoverage}}
         file sealed class {{BindingsAttribute}}(global::System.Type optionType)
             : global::{{InitializerAttribute}}(optionType)
         {
-            public override void RegisterBindings() => {{BindingsType}}.Initialize();
+            public override void RegisterBindings() => {{BindingsType}}.{{GeneratedSource.InitializeMethod}}();
         }
 
         {{GeneratedSource.Attribute}}
-        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        {{ExcludeFromCoverage}}
         file static class {{BindingsType}}
         {
-            [global::System.Runtime.CompilerServices.ModuleInitializer]
-            internal static void Initialize()
-            {
+        {{GeneratedSource.ModuleInitializer}}
 
-        """);
+        """;
+
+    private const string Helpers = $$"""
+            private static bool IsNullValue(global::Microsoft.Extensions.Configuration.IConfigurationSection section)
+                => global::System.String.IsNullOrEmpty(section.Value) &&
+                    (section is global::Microsoft.Extensions.Configuration.ConfigurationSection concrete
+                        ? concrete.TryGetValue(null, out _)
+                        : section.Value is not null);
+
+            private sealed class UnsupportedRuntimeTypeException(global::System.Type type, global::System.Type declaredType, string path)
+                : global::System.NotSupportedException($"Runtime configuration type '{type}' at '{path}' differs from the declared model type '{declaredType}'. Declare the concrete configuration model type.") { }
+
+            private static object ConvertValue<T>(global::Microsoft.Extensions.Configuration.IConfigurationSection section, global::System.ComponentModel.TypeConverter converter)
+            {
+                object result = null;
+                {{OptionBindingNames.ParseMethod}}<T>(section, value =>
+                {
+                    result = converter.ConvertFromInvariantString(value);
+                    return default;
+                });
+                return result;
+            }
+
+            private static T CastAssignedValue<T>(object value, global::System.Type targetType)
+            {
+                try
+                {
+                    return (T)value;
+                }
+                catch (global::System.InvalidCastException)
+                {
+                    throw new global::System.ArgumentException($"Object of type '{value.GetType()}' cannot be converted to type '{targetType}'.");
+                }
+            }
+
+            private static T[] MergeConstructorSeed<T>(string seed, global::System.Collections.Generic.IEnumerable<T> values)
+            {
+                var items = new global::System.Collections.Generic.List<object>();
+                foreach (var character in seed) items.Add(character);
+                foreach (var value in values) items.Add(value);
+                return CopyToArray<T>(items);
+            }
+
+            private static T[] CopyToArray<T>(global::System.Collections.Generic.List<object> items)
+            {
+                var merged = new T[items.Count];
+                ((global::System.Collections.IList)items).CopyTo(merged, 0);
+                return merged;
+            }
+
+        """;
+
+    private readonly StringBuilder metadata = new();
+    private readonly StringBuilder methods = new();
+    private readonly StringBuilder source = new(Header);
 
     internal void Add(INamedTypeSymbol type, string method, string bindingSource, bool declaredHere)
     {
-        source.Append("        ").Append(RegisterMethod).Append('<')
-            .Append(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
-            .Append(">(static section => ").Append(method)
-            .Append("(section, default), typeof(").Append(BindingsType).Append(").Assembly);\n");
+        var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        source.AppendFormat(Registration, typeName, method);
         methods.Append(bindingSource);
-        metadata.Append("[assembly: ").Append(BindingsAttribute).Append("(typeof(")
-            .Append(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).Append("))]\n");
+        metadata.AppendFormat(BindingMetadata, typeName);
         if (declaredHere)
         {
-            metadata.Append(OptionBindingNames.AssemblyMetadataPrefix)
-                .Append(SymbolDisplay.FormatLiteral(OptionBindingMetadata.GeneratedBinderKey, true)).Append(", ")
-                .Append(SymbolDisplay.FormatLiteral(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), true)).Append(")]\n");
+            metadata.AppendFormat(OptionBindingNames.AssemblyMetadata,
+                SymbolDisplay.FormatLiteral(OptionBindingMetadata.GeneratedBinderKey, true),
+                SymbolDisplay.FormatLiteral(typeName, true));
         }
     }
 
@@ -61,55 +112,7 @@ internal sealed class OptionBindingInitialization
 
     internal string Build()
     {
-        source.Append("    }\n").Append($$"""
-                private static bool IsNullValue(global::Microsoft.Extensions.Configuration.IConfigurationSection section)
-                    => global::System.String.IsNullOrEmpty(section.Value) &&
-                        (section is global::Microsoft.Extensions.Configuration.ConfigurationSection concrete
-                            ? concrete.TryGetValue(null, out _)
-                            : section.Value is not null);
-
-                private sealed class UnsupportedRuntimeTypeException(global::System.Type type, global::System.Type declaredType, string path)
-                    : global::System.NotSupportedException($"Runtime configuration type '{type}' at '{path}' differs from the declared model type '{declaredType}'. Declare the concrete configuration model type.") { }
-
-                private static object ConvertValue<T>(global::Microsoft.Extensions.Configuration.IConfigurationSection section, global::System.ComponentModel.TypeConverter converter)
-                {
-                    object result = null;
-                    {{OptionBindingNames.ParseMethod}}<T>(section, value =>
-                    {
-                        result = converter.ConvertFromInvariantString(value);
-                        return default;
-                    });
-                    return result;
-                }
-
-                private static T CastAssignedValue<T>(object value, global::System.Type targetType)
-                {
-                    try
-                    {
-                        return (T)value;
-                    }
-                    catch (global::System.InvalidCastException)
-                    {
-                        throw new global::System.ArgumentException($"Object of type '{value.GetType()}' cannot be converted to type '{targetType}'.");
-                    }
-                }
-
-                private static T[] MergeConstructorSeed<T>(string seed, global::System.Collections.Generic.IEnumerable<T> values)
-                {
-                    var items = new global::System.Collections.Generic.List<object>();
-                    foreach (var character in seed) items.Add(character);
-                    foreach (var value in values) items.Add(value);
-                    return CopyToArray<T>(items);
-                }
-
-                private static T[] CopyToArray<T>(global::System.Collections.Generic.List<object> items)
-                {
-                    var merged = new T[items.Count];
-                    ((global::System.Collections.IList)items).CopyTo(merged, 0);
-                    return merged;
-                }
-
-            """).Append(methods).Append("}\n");
+        source.Append(GeneratedSource.EndMethod).Append(Helpers).Append(methods).Append(GeneratedSource.EndType);
         return metadata.Append(source).ToString();
     }
 }

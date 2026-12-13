@@ -9,6 +9,10 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 public sealed class OptionBindingGeneratorTests
 {
     internal const string UnsupportedOptionId = "PWOLVERINE101";
+    private const string GeneratedAssembly = "GeneratedOptionsTest";
+    private const string MissingRuntimeAssembly = "WithoutRuntime";
+    private const string ReferencedAssembly = "ReferencedOptions";
+
     private const string DiagnosticCategory = "PWolverine";
     private const string MissingArgumentId = "CS7036";
 
@@ -16,7 +20,7 @@ public sealed class OptionBindingGeneratorTests
     private const string ComplexOptionsName = "global::PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests.Configurations.ComplexOptionBindingTests.ComplexOptions";
 
     private static readonly CSharpCompilation CompilationTemplate = CSharpCompilation.Create(
-        "GeneratedOptionsTest",
+        GeneratedAssembly,
         references: ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Where(path => path != typeof(ComplexOptionBindingTests).Assembly.Location)
             .Select(path => MetadataReference.CreateFromFile(path)),
@@ -53,7 +57,7 @@ public sealed class OptionBindingGeneratorTests
         var referenced = CreateCompilation("""
             public sealed class ReferencedSettings : PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options.KafkaBrokerOption;
             internal sealed class HiddenSettings : PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options.KafkaBrokerOption;
-            """, "ReferencedOptions");
+            """, ReferencedAssembly);
         using var stream = new MemoryStream();
         referenced.Emit(stream, cancellationToken: TestContext.Current.CancellationToken).Success.ShouldBeTrue();
         MetadataReference reference = sourceReference ? referenced.ToMetadataReference() : MetadataReference.CreateFromImage(stream.ToArray());
@@ -225,7 +229,7 @@ public sealed class OptionBindingGeneratorTests
     [Fact(DisplayName = "Option generator skips compilations without the runtime registry")]
     public void GeneratorShouldSkipMissingRuntime()
     {
-        var compilation = CSharpCompilation.Create("WithoutRuntime");
+        var compilation = CSharpCompilation.Create(MissingRuntimeAssembly);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new OptionBindingGenerator());
 
         var result = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult();
@@ -309,7 +313,7 @@ public sealed class OptionBindingGeneratorTests
         result.GeneratedTrees.Single().ToString().ShouldContain(".Register<global::Settings>");
     }
 
-    internal static CSharpCompilation CreateCompilation(string source, string name = "GeneratedOptionsTest")
+    internal static CSharpCompilation CreateCompilation(string source, string name = GeneratedAssembly)
         => CompilationTemplate.WithAssemblyName(name).AddSyntaxTrees(CSharpSyntaxTree.ParseText(source));
 
     internal static (string Source, Diagnostic[] Diagnostics) Generate(CSharpCompilation compilation)
@@ -317,6 +321,6 @@ public sealed class OptionBindingGeneratorTests
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new OptionBindingGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         output.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-        return (string.Join("\n", driver.GetRunResult().GeneratedTrees.Select(tree => tree.ToString())), diagnostics.ToArray());
+        return (string.Join(TestMetadataNames.SourceSeparator, driver.GetRunResult().GeneratedTrees.Select(tree => tree.ToString())), diagnostics.ToArray());
     }
 }

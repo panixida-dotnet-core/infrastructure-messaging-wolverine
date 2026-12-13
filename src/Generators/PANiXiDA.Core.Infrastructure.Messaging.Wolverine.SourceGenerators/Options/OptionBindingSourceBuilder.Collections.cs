@@ -6,7 +6,153 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 
 internal sealed partial class OptionBindingSourceBuilder
 {
-    private const string MissingOption = "option is null";
+    private const string BindByteArray = $$"""
+                var bytes = section.Value is null ? null : {{OptionBindingNames.ParseMethod}}(section, static value => global::System.Convert.FromBase64String(value));
+                if (getInitialValue is not null) option = getInitialValue();
+                if (bytes is not null)
+                {
+                    if (readOnly || (option is { Length: > 0 } && bytes.Length == 0)) return option;
+                    hasNewValue = true;
+                    return option is null ? bytes : global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Concat(option, bytes));
+                }
+                if (IsNullValue(section) || !{{AnyChildren}})
+                {
+                    hasNewValue = !readOnly && option is not { Length: > 0 };
+                    return readOnly || option is { Length: > 0 } ? option : null;
+                }
+
+        """;
+
+    private const string PreserveReadOnlySequence = "        if (readOnly) return option;\n";
+    private const string PreserveMissingReadOnlySequence = "        if (readOnly && option is null) return option;\n";
+
+    private const string CopyReadOnlySet = """
+                hasNewValue = !readOnly;
+                var items = new {0}();
+                if (option is not null)
+                {{
+                    foreach ({1} existing in (global::System.Collections.IEnumerable)option) items.Add(existing);
+                }}
+
+        """;
+
+    private const string InitializeSequence = $$"""
+                hasNewValue = {0};
+                option ??= {1};
+                var items = ({{Collections}}{2}<{3}>)option;
+
+        """;
+
+    private const string EmptyInterfaceValue = "option is null && section.Value == string.Empty ? throw new global::System.ArgumentNullException(\"elementType\") : option";
+    private const string EmptyArrayValue = "!readOnly && option is null && section.Value == string.Empty ? global::System.Array.Empty<{0}>() : option";
+
+    private const string CopyExistingSequence = $$"""
+                hasNewValue = true;
+                var items = new {{Collections}}List<object>();
+                if (option is not null)
+                {
+                    foreach (var existing in (global::System.Collections.IEnumerable)option) items.Add(existing);
+                }
+
+        """;
+
+    private const string DeclareNullElement = "        var nullElement = false;\n";
+    private const string RejectNullElement = "if (child.Value is null && !global::System.Linq.Enumerable.Any(child.GetChildren()) && ({0})) {{ nullElement = true; continue; }}\n" + ItemIndent;
+    private const string CaptureItem = ", captureConvertedValue: item => rawValue = item";
+    private const string DeclareRawValue = "object rawValue = null;\n" + ItemIndent;
+    private const string BindSequenceElement = "var value = {0}(child, default, out var changed, out var itemConvertedNull, parentCollection: true, hasExistingValue: false{1}{2});\n" + ItemIndent;
+    private const string RejectConvertedNull = "if (itemConvertedNull) { nullElement = true; continue; }\n" + ItemIndent;
+    private const string CapturedItem = "itemConvertedNull ? null : rawValue ?? (object)value";
+    private const string ValueVariable = "value";
+    private const string AppendChangedItem = "if (changed) items.Add({0});";
+    private const string ThrowInvalidArrayCast = "        if (nullElement) throw new global::System.InvalidCastException(\"At least one element in the source array could not be cast down to the destination array type.\");\n";
+    private const string ReadOnlySetResult = "readOnly ? option : items";
+    private const string CopySequenceToArray = "CopyToArray<{0}>(items)";
+    private const string ReturnSequence = "        return {0};\n";
+    private const string DictionaryType = Collections + "Dictionary<{0}, {1}>";
+
+    private const string CopyReadOnlyDictionary = $$$"""
+                if (readOnly && option is null) return option;
+                hasNewValue = !readOnly;
+                var items = new {0}();
+                if (option is not null)
+                {{
+                    foreach ({{{Collections}}}KeyValuePair<{1}, {2}> entry in (global::System.Collections.IEnumerable)option)
+                    {{
+                        items.Add(entry.Key, entry.Value);
+                    }}
+                }}
+
+        """;
+
+    private const string InitializeDictionary = $$"""
+                if (readOnly && option is null) return option;
+                hasNewValue = {0};
+                option ??= {1};
+                var items = ({{Collections}}IDictionary<{2}, {3}>)option;
+
+        """;
+
+    private const string ReturnReadOnlyDictionary = "        return readOnly ? option : items;\n";
+    private const string DictionaryLookup = "items.TryGetValue(key, out var current)";
+    private const string StoreLookupResult = "existingValue = ";
+    private const string HasCurrentValue = " && current.HasValue";
+    private const string CurrentValueOrDefault = "(({0}) ? current : default)";
+    private const string DeclareExistingValue = "var existingValue = false;\n" + ItemIndent;
+    private const string ExistingValueArgument = ", hasExistingValue: existingValue";
+    private const string NewPrimitiveValue = "changed && !existingValue";
+    private const string ChangedVariable = "changed";
+    private const string DeclareKey = "var key = {0};\n" + ItemIndent;
+    private const string BindDictionaryValue = "var value = {0}(child, {1}, out var changed, parentCollection: true{2}{3});\n" + ItemIndent;
+    private const string AssignDictionaryValue = "if ({0}) items[key] = value;";
+    private const string StringKey = "child.Key";
+    private const string ParseEnumKey = "global::System.Enum.Parse<{0}>(child.Key, ignoreCase: true)";
+    private const string ParseIntegerKey = "({0})global::System.Convert.ChangeType(child.Key, typeof({0}), global::System.Globalization.CultureInfo.CurrentCulture)";
+
+    private const string BeginEmptyCollection = $$"""
+                if (!{{AnyChildren}})
+                {
+                    if (parentCollection && option is null && global::System.String.IsNullOrEmpty(section.Value))
+                    {
+
+        """;
+
+    private const string ThrowEmptyCollection = "                throw new global::System.InvalidOperationException(\"Cannot construct this collection from an empty entry.\");\n";
+
+    private const string CreateEmptyCollection = """
+                        hasNewValue = true;
+                        return {0};
+
+        """;
+
+    private const string EndEmptyCollection = """
+                    }}
+                    hasNewValue = !readOnly && option is null && global::System.String.IsNullOrEmpty(section.Value);
+                    return {0};
+                }}
+
+        """;
+
+    private const string BeginItemLoop = """
+                foreach (var child in section.GetChildren())
+                {
+                    try
+                    {
+
+        """;
+
+    private const string ItemIndent = "                ";
+    private const string SkipUnconvertibleItem = "if (!global::System.String.IsNullOrEmpty(child.Value) && !global::System.Linq.Enumerable.Any(child.GetChildren()) && !({0})) continue;\n" + ItemIndent;
+
+    private const string EndItemLoop = """
+
+                    }
+                    catch (global::System.Exception exception) when (exception is not UnsupportedRuntimeTypeException)
+                    {
+                    }
+                }
+
+        """;
 
     private void AppendSequence(StringBuilder body, ITypeSymbol type, ITypeSymbol element, bool copy)
     {
@@ -23,11 +169,7 @@ internal sealed partial class OptionBindingSourceBuilder
 
         if (IsByteArray(type))
         {
-            body.Append($"        var bytes = section.Value is null ? null : {OptionBindingNames.ParseMethod}(section, static value => global::System.Convert.FromBase64String(value));\n")
-                .Append("        if (getInitialValue is not null) option = getInitialValue();\n        if (bytes is not null)\n        {\n")
-                .Append("            if (readOnly || (option is { Length: > 0 } && bytes.Length == 0)) return option;\n            hasNewValue = true;\n")
-                .Append("            return option is null ? bytes : global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Concat(option, bytes));\n        }\n")
-                .Append($"        if (IsNullValue(section) || !{AnyChildren})\n        {{\n            hasNewValue = !readOnly && option is not {{ Length: > 0 }};\n            return readOnly || option is {{ Length: > 0 }} ? option : null;\n        }}\n");
+            body.Append(BindByteArray);
         }
 
         AppendSequenceBody(body, type, element, copy, set, readOnlySet);
@@ -38,34 +180,33 @@ internal sealed partial class OptionBindingSourceBuilder
         var captureConversion = copy && GetCustomConverter(element) is not null;
         var elementName = Name(element);
         var named = type as INamedTypeSymbol;
-        var concrete = Collections + (set ? nameof(HashSet<>) : nameof(List<>)) + "<" + elementName + ">";
-        var create = named is not null && type.TypeKind != TypeKind.Interface ? Construction(named, methods[type]) : "new " + concrete + "()";
+        var concrete = Collections + (set ? nameof(HashSet<>) : nameof(List<>)) + GeneratedSource.TypeArguments(elementName);
+        var create = named is not null && type.TypeKind != TypeKind.Interface ? Construction(named, methods[type]) : NewExpression + concrete + EmptyArguments;
         var empty = copy ? EmptyCopiedSequenceValue(type, elementName) : OptionVariable;
         AppendCollectionLeaf(body, type, create, empty);
         if (copy)
         {
-            body.Append("        if (readOnly) return option;\n");
+            body.Append(PreserveReadOnlySequence);
         }
         else
         {
-            body.Append("        if (readOnly && option is null) return option;\n");
+            body.Append(PreserveMissingReadOnlySequence);
         }
 
         if (readOnlySet)
         {
-            body.Append($"        hasNewValue = !readOnly;\n        var items = new {concrete}();\n")
-                .Append($"        if (option is not null)\n        {{\n            foreach ({elementName} existing in (global::System.Collections.IEnumerable)option) items.Add(existing);\n        }}\n");
+            body.AppendFormat(CopyReadOnlySet, concrete, elementName);
         }
         else if (copy)
         {
-            AppendCopiedSequence(body);
+            body.Append(CopyExistingSequence);
         }
         else
         {
             var setInterface = type.OriginalDefinition.ToDisplayString() == SetInterface;
             var replacement = setInterface ? WritableCondition : MissingOption;
             var collectionInterface = setInterface ? nameof(ISet<>) : nameof(ICollection<>);
-            body.Append($"        hasNewValue = {replacement};\n        option ??= {create};\n        var items = ({Collections}{collectionInterface}<{elementName}>)option;\n");
+            body.AppendFormat(InitializeSequence, replacement, create, collectionInterface, elementName);
         }
 
         AppendSequenceItems(body, element, copy, readOnlySet, captureConversion);
@@ -73,14 +214,8 @@ internal sealed partial class OptionBindingSourceBuilder
 
     private static string EmptyCopiedSequenceValue(ITypeSymbol type, string elementName)
         => type.TypeKind == TypeKind.Interface
-            ? "option is null && section.Value == string.Empty ? throw new global::System.ArgumentNullException(\"elementType\") : option"
-            : $"!readOnly && option is null && section.Value == string.Empty ? global::System.Array.Empty<{elementName}>() : option";
-
-    private static void AppendCopiedSequence(StringBuilder body)
-    {
-        body.Append($"        hasNewValue = true;\n        var items = new {Collections}List<object>();\n")
-            .Append("        if (option is not null)\n        {\n            foreach (var existing in (global::System.Collections.IEnumerable)option) items.Add(existing);\n        }\n");
-    }
+            ? EmptyInterfaceValue
+            : string.Format(EmptyArrayValue, elementName);
 
     private void AppendSequenceItems(StringBuilder body, ITypeSymbol element, bool copy, bool readOnlySet, bool captureConversion)
     {
@@ -88,31 +223,31 @@ internal sealed partial class OptionBindingSourceBuilder
         var nonNullableArray = copy && !captureConversion && element.IsValueType && !IsNullable(element) && scalarConversion != GeneratedSource.FalseLiteral;
         if (nonNullableArray)
         {
-            body.Append("        var nullElement = false;\n");
+            body.Append(DeclareNullElement);
         }
 
-        var rejectNull = nonNullableArray ? $"if (child.Value is null && !global::System.Linq.Enumerable.Any(child.GetChildren()) && ({scalarConversion})) {{ nullElement = true; continue; }}\n                " : string.Empty;
-        var capture = captureConversion ? ", captureConvertedValue: item => rawValue = item" : string.Empty;
-        var binding = captureConversion ? "object rawValue = null;\n                " : string.Empty;
-        binding += $"var value = {Build(element)}(child, default, out var changed, out var itemConvertedNull, parentCollection: true, hasExistingValue: false{ConversionArgument(element)}{capture});\n                ";
+        var rejectNull = nonNullableArray ? string.Format(RejectNullElement, scalarConversion) : string.Empty;
+        var capture = captureConversion ? CaptureItem : string.Empty;
+        var binding = captureConversion ? DeclareRawValue : string.Empty;
+        binding += string.Format(BindSequenceElement, Build(element), ConversionArgument(element), capture);
         if (nonNullableArray)
         {
-            binding += "if (itemConvertedNull) { nullElement = true; continue; }\n                ";
+            binding += RejectConvertedNull;
         }
-        var item = captureConversion ? "itemConvertedNull ? null : rawValue ?? (object)value" : "value";
-        AppendItems(body, element, rejectNull + binding + $"if (changed) items.Add({item});");
+        var item = captureConversion ? CapturedItem : ValueVariable;
+        AppendItems(body, element, rejectNull + binding + string.Format(AppendChangedItem, item));
         if (nonNullableArray)
         {
-            body.Append("        if (nullElement) throw new global::System.InvalidCastException(\"At least one element in the source array could not be cast down to the destination array type.\");\n");
+            body.Append(ThrowInvalidArrayCast);
         }
 
-        var result = readOnlySet ? "readOnly ? option : items" : OptionVariable;
+        var result = readOnlySet ? ReadOnlySetResult : OptionVariable;
         if (copy)
         {
-            result = $"CopyToArray<{Name(element)}>(items)";
+            result = string.Format(CopySequenceToArray, Name(element));
         }
 
-        body.Append($"        return {result};\n");
+        body.AppendFormat(ReturnSequence, result);
     }
 
     private void AppendDictionary(StringBuilder body, INamedTypeSymbol type, INamedTypeSymbol dictionary)
@@ -127,87 +262,86 @@ internal sealed partial class OptionBindingSourceBuilder
             return;
         }
 
-        var concrete = $"{Collections}Dictionary<{Name(key)}, {Name(value)}>";
-        var create = type.TypeKind == TypeKind.Interface ? "new " + concrete + "()" : Construction(type, methods[type]);
+        var concrete = string.Format(DictionaryType, Name(key), Name(value));
+        var create = type.TypeKind == TypeKind.Interface ? NewExpression + concrete + EmptyArguments : Construction(type, methods[type]);
         AppendCollectionLeaf(body, type, create, OptionVariable);
         if (readOnly)
         {
-            body.Append($"        if (readOnly && option is null) return option;\n        hasNewValue = !readOnly;\n        var items = new {concrete}();\n")
-                .Append($"        if (option is not null)\n        {{\n            foreach ({Collections}KeyValuePair<{Name(key)}, {Name(value)}> entry in (global::System.Collections.IEnumerable)option)\n            {{\n                items.Add(entry.Key, entry.Value);\n            }}\n        }}\n");
+            body.AppendFormat(CopyReadOnlyDictionary, concrete, Name(key), Name(value));
         }
         else
         {
             var replacement = type.OriginalDefinition.ToDisplayString() == DictionaryInterface ? WritableCondition : MissingOption;
-            body.Append($"        if (readOnly && option is null) return option;\n        hasNewValue = {replacement};\n        option ??= {create};\n")
-                .Append($"        var items = ({Collections}IDictionary<{Name(key)}, {Name(value)}>)option;\n");
+            body.AppendFormat(InitializeDictionary, replacement, create, Name(key), Name(value));
         }
 
         if (keyExpression is not null)
         {
             AppendDictionaryItems(body, value, keyExpression);
         }
-        body.Append(readOnly ? "        return readOnly ? option : items;\n" : ReturnOption);
+        body.Append(readOnly ? ReturnReadOnlyDictionary : ReturnOption);
     }
 
     private void AppendDictionaryItems(StringBuilder body, ITypeSymbol value, string keyExpression)
     {
         var primitive = IsPrimitiveScalar(value);
-        var lookup = "items.TryGetValue(key, out var current)";
+        var lookup = DictionaryLookup;
         if (value.IsValueType)
         {
-            lookup = "existingValue = " + lookup + (IsNullable(value) ? " && current.HasValue" : string.Empty);
+            lookup = StoreLookupResult + lookup + (IsNullable(value) ? HasCurrentValue : string.Empty);
         }
-        var initial = InitialValue(value, ChildVariable, $"(({lookup}) ? current : default)");
-        var existing = value.IsValueType ? "var existingValue = false;\n                " : string.Empty;
-        var existingArgument = value.IsValueType ? ", hasExistingValue: existingValue" : string.Empty;
-        var changed = primitive ? "changed && !existingValue" : "changed";
-        AppendItems(body, value, $"var key = {keyExpression};\n                {existing}var value = {Build(value)}(child, {initial}, out var changed, parentCollection: true{ConversionArgument(value)}{existingArgument});\n                if ({changed}) items[key] = value;");
+        var initial = InitialValue(value, ChildVariable, string.Format(CurrentValueOrDefault, lookup));
+        var existing = value.IsValueType ? DeclareExistingValue : string.Empty;
+        var existingArgument = value.IsValueType ? ExistingValueArgument : string.Empty;
+        var changed = primitive ? NewPrimitiveValue : ChangedVariable;
+        var binding = string.Format(BindDictionaryValue, Build(value), initial, ConversionArgument(value), existingArgument);
+        AppendItems(body, value, string.Format(DeclareKey, keyExpression) + existing + binding + string.Format(AssignDictionaryValue, changed));
     }
 
     private static string? DictionaryKey(ITypeSymbol key)
     {
         if (key.SpecialType == SpecialType.System_String)
         {
-            return "child.Key";
+            return StringKey;
         }
 
         if (key.TypeKind == TypeKind.Enum)
         {
-            return $"global::System.Enum.Parse<{Name(key)}>(child.Key, ignoreCase: true)";
+            return string.Format(ParseEnumKey, Name(key));
         }
 
         return key.SpecialType is SpecialType.System_SByte or SpecialType.System_Byte or SpecialType.System_Int16 or
             SpecialType.System_UInt16 or SpecialType.System_Int32 or SpecialType.System_UInt32 or SpecialType.System_Int64 or SpecialType.System_UInt64
-            ? $"({Name(key)})global::System.Convert.ChangeType(child.Key, typeof({Name(key)}), global::System.Globalization.CultureInfo.CurrentCulture)"
+            ? string.Format(ParseIntegerKey, Name(key))
             : null;
     }
 
     private static void AppendCollectionLeaf(StringBuilder body, ITypeSymbol type, string creation, string empty)
     {
-        body.Append($"        if (!{AnyChildren})\n        {{\n            if (parentCollection && option is null && global::System.String.IsNullOrEmpty(section.Value))\n            {{\n");
+        body.Append(BeginEmptyCollection);
         if (type.TypeKind is TypeKind.Array or TypeKind.Interface)
         {
-            body.Append("                throw new global::System.InvalidOperationException(\"Cannot construct this collection from an empty entry.\");\n");
+            body.Append(ThrowEmptyCollection);
         }
         else
         {
-            body.Append($"                hasNewValue = true;\n                return {creation};\n");
+            body.AppendFormat(CreateEmptyCollection, creation);
         }
 
-        body.Append($"            }}\n            hasNewValue = !readOnly && option is null && global::System.String.IsNullOrEmpty(section.Value);\n            return {empty};\n        }}\n");
+        body.AppendFormat(EndEmptyCollection, empty);
     }
 
     private void AppendItems(StringBuilder body, ITypeSymbol element, string binding)
     {
-        body.Append("        foreach (var child in section.GetChildren())\n        {\n            try\n            {\n");
+        body.Append(BeginItemLoop);
         AppendConversionProbe(body, element);
-        body.Append("                ");
+        body.Append(ItemIndent);
         var scalarConversion = ScalarConversionCondition(element, ChildVariable);
         if (scalarConversion != GeneratedSource.TrueLiteral)
         {
-            body.Append($"if (!global::System.String.IsNullOrEmpty(child.Value) && !global::System.Linq.Enumerable.Any(child.GetChildren()) && !({scalarConversion})) continue;\n                ");
+            body.AppendFormat(SkipUnconvertibleItem, scalarConversion);
         }
 
-        body.Append(binding).Append("\n            }\n            catch (global::System.Exception exception) when (exception is not UnsupportedRuntimeTypeException)\n            {\n            }\n        }\n");
+        body.Append(binding).Append(EndItemLoop);
     }
 }

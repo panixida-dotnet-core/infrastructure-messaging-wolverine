@@ -11,6 +11,8 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class RequestBehaviorMetadataSourceBuilderTests
 {
+    private const string BatchAssemblyPrefix = "BatchedMetadata_";
+    private const string RegistryFile = "Registry.cs";
     private const string RegistryTypeName = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generation.RequestBehaviorMetadata";
     private const string CallsField = "Calls";
     private const string InitializerName = "Initialize";
@@ -67,8 +69,8 @@ public sealed class RequestBehaviorMetadataSourceBuilderTests
         var references = ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Where(path => !Path.GetFileName(path).StartsWith(TestMetadataNames.PackagePrefix, StringComparison.Ordinal))
             .Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("BatchedMetadata_" + Guid.NewGuid().ToString("N"),
-            [syntax, CSharpSyntaxTree.ParseText(registry, path: "Registry.cs", cancellationToken: TestContext.Current.CancellationToken)], references,
+        var compilation = CSharpCompilation.Create(BatchAssemblyPrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat),
+            [syntax, CSharpSyntaxTree.ParseText(registry, path: RegistryFile, cancellationToken: TestContext.Current.CancellationToken)], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release));
         using var stream = new MemoryStream();
         var emit = compilation.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);

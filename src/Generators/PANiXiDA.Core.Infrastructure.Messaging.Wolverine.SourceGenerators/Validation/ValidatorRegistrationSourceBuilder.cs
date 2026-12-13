@@ -14,32 +14,59 @@ internal sealed class ValidatorRegistrationSourceBuilder
     private const string DependencyInjection = "global::Microsoft.Extensions.DependencyInjection.";
     private const string DescriptorExtensions = DependencyInjection + "Extensions.ServiceCollectionDescriptorExtensions";
     private const string ScopedDescriptor = DependencyInjection + "ServiceDescriptor.Scoped";
-    private const string TypeOfPrefix = "typeof(";
-
-    private readonly StringBuilder source = new($$"""
+    private const string AssemblyIndent = "            ";
+    private const string AssemblySeparator = ",\n";
+    private const string EndInvocation = ");\n";
+    private const string InaccessibleValidator = "            null);\n";
+    private const string Header = $$"""
         #nullable enable
-        #pragma warning disable CA2255
+        {{GeneratedSource.DisableInitializerWarning}}
 
         {{GeneratedSource.Attribute}}
         [global::System.Obsolete("Generated code may reference obsolete validators.")]
         file static class {{ValidatorsType}}
         {
-            [global::System.Runtime.CompilerServices.ModuleInitializer]
-            internal static void Initialize()
-            {
+        {{GeneratedSource.ModuleInitializer}}
                 var assembly = typeof({{ValidatorsType}}).Assembly;
                 global::{{ValidatorRegistrationNames.Registry}}.{{RegisterAssembliesMethod}}(
                     assembly,
 
-        """);
+        """;
+
+    private const string Registration = $$"""
+                global::{{ValidatorRegistrationNames.Registry}}.{{ValidatorRegistrationNames.RegisterMethod}}(
+                    assembly,
+                    {0},
+                    {1},
+
+        """;
+
+    private const string ServiceFactory = """
+                    static services =>
+                    {
+
+        """;
+    private const string ServiceFactoryEnd = "            });\n";
+    private const string AddEnumerable = DescriptorExtensions + ".TryAddEnumerable";
+    private const string AddService = DescriptorExtensions + ".TryAdd";
+    private const string ScopedRegistration = $$"""
+                        {0}(
+                            services,
+                            {{ScopedDescriptor}}(
+                                {1},
+                                {2}));
+
+        """;
+
+    private readonly StringBuilder source = new(Header);
 
     internal ValidatorRegistrationSourceBuilder(IAssemblySymbol[] assemblies)
     {
         for (var index = 0; index < assemblies.Length; index++)
         {
-            source.Append(' ', 12)
+            source.Append(AssemblyIndent)
                 .Append(Literal(assemblies[index].Identity.ToString()))
-                .Append(index == assemblies.Length - 1 ? ");\n" : ",\n");
+                .Append(index == assemblies.Length - 1 ? EndInvocation : AssemblySeparator);
         }
     }
 
@@ -49,51 +76,24 @@ internal sealed class ValidatorRegistrationSourceBuilder
         bool accessible)
     {
         var typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        source.Append("        global::").Append(ValidatorRegistrationNames.Registry)
-            .Append('.').Append(ValidatorRegistrationNames.RegisterMethod).Append("(\n")
-            .Append("            assembly,\n")
-            .Append(' ', 12)
-            .Append(Literal(type.ContainingAssembly.Identity.ToString()))
-            .Append(",\n")
-            .Append(' ', 12)
-            .Append(Literal(typeName))
-            .Append(",\n");
-
+        source.AppendFormat(Registration, Literal(type.ContainingAssembly.Identity.ToString()), Literal(typeName));
         if (!accessible)
         {
-            source.Append("            null);\n");
+            source.Append(InaccessibleValidator);
             return;
         }
 
-        source.Append("            static services =>\n            {\n")
-            .Append(' ', 16).Append(DescriptorExtensions).Append(".TryAddEnumerable(\n")
-            .Append("                    services,\n")
-            .Append(' ', 20).Append(ScopedDescriptor).Append("(\n")
-            .Append(' ', 24)
-            .Append(TypeOfPrefix)
-            .Append(contract.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
-            .Append("),\n")
-            .Append(' ', 24)
-            .Append(TypeOfPrefix)
-            .Append(typeName)
-            .Append(")));\n")
-            .Append(' ', 16).Append(DescriptorExtensions).Append(".TryAdd(\n")
-            .Append("                    services,\n")
-            .Append(' ', 20).Append(ScopedDescriptor).Append("(\n")
-            .Append(' ', 24)
-            .Append(TypeOfPrefix)
-            .Append(typeName)
-            .Append("),\n")
-            .Append(' ', 24)
-            .Append(TypeOfPrefix)
-            .Append(typeName)
-            .Append(")));\n")
-            .Append("            });\n");
+        var interfaceType = GeneratedSource.TypeOf(contract.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+        var implementationType = GeneratedSource.TypeOf(typeName);
+        source.Append(ServiceFactory)
+            .AppendFormat(ScopedRegistration, AddEnumerable, interfaceType, implementationType)
+            .AppendFormat(ScopedRegistration, AddService, implementationType, implementationType)
+            .Append(ServiceFactoryEnd);
     }
 
     internal string Build()
     {
-        return source.Append("    }\n}\n").ToString();
+        return source.Append(GeneratedSource.EndMethod).Append(GeneratedSource.EndType).ToString();
     }
 
     private static string Literal(string value)

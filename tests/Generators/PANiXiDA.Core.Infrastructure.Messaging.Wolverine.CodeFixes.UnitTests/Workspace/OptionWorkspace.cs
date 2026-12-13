@@ -15,6 +15,8 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.W
 
 internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.DiagnosticProvider, IDisposable
 {
+    internal const string OptionsFile = "Options.cs";
+    private const string HostProject = "Host";
     private const string TrustedPlatformAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
     private const string UnsupportedOptionId = "PWOLVERINE101";
     private const string OptionsImport = "using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options;\n";
@@ -47,9 +49,9 @@ internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.
         return Current.GetProject(project.Id)!;
     }
 
-    internal Document AddDocument(string code, string fileName = "Options.cs", Project? project = null)
+    internal Document AddDocument(string code, string fileName = OptionsFile, Project? project = null)
     {
-        project ??= AddProject("Host");
+        project ??= AddProject(HostProject);
         return _workspace.AddDocument(project.Id, fileName, SourceText.From(OptionsImport + code));
     }
 

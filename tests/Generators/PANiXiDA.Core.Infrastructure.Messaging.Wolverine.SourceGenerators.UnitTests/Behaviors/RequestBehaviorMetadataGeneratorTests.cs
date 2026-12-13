@@ -8,6 +8,9 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed partial class RequestBehaviorMetadataGeneratorTests
 {
+    private const string LazyAssemblyPrefix = "LazyMetadata_";
+    private const string GeneratedAssembly = "GeneratedMetadataTest";
+    private const string TypesFile = "Types.cs";
     private const string BehaviorTypeName = "BaseBehavior";
     private const string RequestTypeName = "Request";
 
@@ -72,8 +75,8 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
     {
         var source = Source;
         var generated = Generate(source);
-        var compilation = CSharpCompilation.Create("LazyMetadata_" + Guid.NewGuid().ToString("N"),
-            [CSharpSyntaxTree.ParseText(source, path: "Types.cs", cancellationToken: TestContext.Current.CancellationToken),
+        var compilation = CSharpCompilation.Create(LazyAssemblyPrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat),
+            [CSharpSyntaxTree.ParseText(source, path: TypesFile, cancellationToken: TestContext.Current.CancellationToken),
                 CSharpSyntaxTree.ParseText(generated, path: TestMetadataNames.BehaviorHintName, cancellationToken: TestContext.Current.CancellationToken)], References(true),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
@@ -162,7 +165,7 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
             references = references.Append(additionalReference);
         }
 
-        var compilation = CSharpCompilation.Create("GeneratedMetadataTest", [CSharpSyntaxTree.ParseText(source)], references,
+        var compilation = CSharpCompilation.Create(GeneratedAssembly, [CSharpSyntaxTree.ParseText(source)], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new RequestBehaviorMetadataGenerator());
 
@@ -174,6 +177,6 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
             output.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
         }
 
-        return string.Join("\n", driver.GetRunResult().Results.Single().GeneratedSources.Select(item => item.SourceText.ToString()));
+        return string.Join(TestMetadataNames.SourceSeparator, driver.GetRunResult().Results.Single().GeneratedSources.Select(item => item.SourceText.ToString()));
     }
 }

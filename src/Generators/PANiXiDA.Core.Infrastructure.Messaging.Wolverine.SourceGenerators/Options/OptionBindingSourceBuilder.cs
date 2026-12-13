@@ -10,7 +10,12 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
     private const string Collections = "global::System.Collections.Generic.";
     private const string AnyChildren = "global::System.Linq.Enumerable.Any(section.GetChildren())";
     private const string ReturnOption = "        return option;\n";
-    private const string EndMethod = "    }\n";
+    private const string NewExpression = "new ";
+    private const string EmptyArguments = "()";
+    private const string MethodNameFormat = "{0}{1}_{2}";
+    private const string ReferenceModifier = "ref ";
+    private const string EndBlock = "        }\n";
+    private const string MissingOption = "option is null";
     private const string BindMethodPrefix = "Bind";
     private const string DefaultValue = "default";
     private const string OptionVariable = "option";
@@ -28,6 +33,149 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
     private const string ReadOnlySetInterface = "System.Collections.Generic.IReadOnlySet<T>";
     private const string Accessor = "global::System.Runtime.CompilerServices.UnsafeAccessor";
     private const string AccessorKind = "global::System.Runtime.CompilerServices.UnsafeAccessorKind.";
+    private const string RecursiveModelError = "recursive generic model '{0}' expands beyond the supported type complexity";
+    private const string ConcreteModelError = "type '{0}' must be a concrete configuration model; object, dynamic and abstract models are not supported";
+    private const string InaccessibleModelError = "type '{0}' must be accessible to generated code";
+    private const string CommonParameters = "bool readOnly = false, bool parentCollection = false, bool? conversionProbe = null, bool hasExistingValue = true";
+    private const string ByteArrayParameter = ", global::System.Func<byte[]> getInitialValue = null";
+    private const string ConverterParameters = ", global::System.Action<object> captureConvertedValue = null, bool validateAssignment = false";
+    private const string CommonArguments = "readOnly, parentCollection, conversionProbe, hasExistingValue";
+    private const string ByteArrayArgument = ", getInitialValue";
+    private const string ConverterArguments = ", captureConvertedValue, validateAssignment";
+
+    private const string BinderOverloads = $$"""
+            private static {0} {1}({{Section}} section, {0} option, {2})
+                => {1}(section, option, out _, {3});
+            private static {0} {1}({{Section}} section, {0} option, out bool hasNewValue, {2})
+                => {1}(section, option, out hasNewValue, out _, {3});
+
+        """;
+
+    private const string BinderImplementation = $$$"""
+            private static {0} {1}({{{Section}}} section, {0} option, out bool hasNewValue, out bool convertedNull, {2})
+            {{
+                convertedNull = false;
+                hasNewValue = {3};
+
+        """;
+
+    private const string BindNullableNull = "        if (IsNullValue(section)) { convertedNull = true; return readOnly ? option : default; }\n";
+    private const string NullableNullTest = "global::System.String.IsNullOrEmpty(section.Value)";
+    private const string ScalarNullTest = "section.Value is null";
+
+    private const string BindScalar = $$"""
+                convertedNull = {0};
+                var convertedValue = convertedNull ? default({1}) : {{OptionBindingNames.ParseMethod}}(section, static value => {2});
+                if (readOnly) return option;
+                hasNewValue = true;
+                return convertedValue;
+
+        """;
+
+    private const string BindConvertedValue = $$$"""
+                if (section.Value is not null || IsNullValue(section) || !{{{AnyChildren}}})
+                {{
+                    global::System.ComponentModel.TypeConverter converter = {0};
+                    if ((conversionProbe ??= converter.CanConvertFrom(typeof(string))) == true)
+                    {{
+                        var convertedValue = {1} ? null : ConvertValue<{2}>(section, converter);
+                        convertedNull = convertedValue is null;
+                        captureConvertedValue?.Invoke(convertedValue);
+                        if (readOnly) return option;
+                        hasNewValue = true;
+                        if (convertedNull || captureConvertedValue is not null) return default;
+                        return validateAssignment ? CastAssignedValue<{2}>(convertedValue, typeof({3})) : ({2})convertedValue;
+                    }}
+                }}
+
+        """;
+
+    private const string BeginScalarChildren = $$"""
+                if (section.Value is null && !IsNullValue(section) && {{AnyChildren}})
+                {
+
+        """;
+
+    private const string BindNullableChildren = """
+                    if (readOnly && !option.HasValue) return option;
+                    var boundValue = {0}(section, option.GetValueOrDefault(), readOnly: readOnly);
+                    return readOnly ? option : boundValue;
+
+        """;
+
+    private const string CreateScalarInstance = """
+                    if (option is null)
+                    {{
+                        if (readOnly) return option;
+                        hasNewValue = true;
+                        option = {0};
+                    }}
+
+        """;
+
+    private const string ReturnSection = """
+                hasNewValue = !readOnly;
+                return readOnly ? option : section;
+
+        """;
+
+    private const string BindNullableValue = $$"""
+                if (readOnly && !option.HasValue) return option;
+                if (section.Value == string.Empty) return readOnly ? option : default;
+                if (!{{AnyChildren}}) return section.Value is null && !readOnly ? default : option;
+                var boundValue = {0}(section, option.GetValueOrDefault(), conversionProbe: conversionProbe, hasExistingValue: option.HasValue);
+                return readOnly ? option : boundValue;
+
+        """;
+
+    private const string ArrayRankError = "array '{0}' must be one-dimensional";
+    private const string UnsupportedModelError = "type '{0}' is not a supported configuration value";
+    private const string UnsupportedInterfaceError = "interface '{0}' must be replaced with a concrete configuration model or a supported collection interface";
+    private const string MissingValue = "!hasExistingValue";
+
+    private const string CreateCollectionElement = $$$"""
+                if (!{{{AnyChildren}}})
+                {{
+                    if (parentCollection && !readOnly && {0} && global::System.String.IsNullOrEmpty(section.Value))
+                    {{
+                        hasNewValue = true;
+                        return {1};
+                    }}
+
+        """;
+
+    private const string MarkMissingReference = "            hasNewValue = !readOnly && option is null && global::System.String.IsNullOrEmpty(section.Value);\n";
+
+    private const string ReturnLeaf = """
+                    return option;
+                }
+
+        """;
+
+    private const string TrackCreation = "        var created = option is null;\n";
+
+    private const string CreateReference = """
+                if (option is null)
+                {{
+                    if (readOnly) return option;
+                    hasNewValue = true;
+                    option = {0};
+                }}
+
+        """;
+
+    private const string InitializeValue = "        if (!hasExistingValue) option = {0};\n";
+
+    private const string CheckRuntimeType = """
+                if (option is not null)
+                {{
+                    var runtimeType = ((object)option).GetType();
+                    if (runtimeType != typeof({0}))
+                        throw new UnsupportedRuntimeTypeException(runtimeType, typeof({0}), section.Path);
+                }}
+
+        """;
+
     private static readonly HashSet<string> SupportedCollectionInterfaces = new(StringComparer.Ordinal)
     {
         DictionaryInterface,
@@ -62,14 +210,14 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
             return existing;
         }
 
-        var name = $"{BindMethodPrefix}{optionIndex}_{methods.Count}";
+        var name = string.Format(MethodNameFormat, BindMethodPrefix, optionIndex, methods.Count);
         methods.Add(type, name);
         var definition = type.OriginalDefinition;
         var added = activeDefinitions.Add(definition);
         var remaining = GenericTypeBudget.MaxRecursiveTypeNodes;
         if (!added && !GenericTypeBudget.TryConsume(type, ref remaining))
         {
-            Error = $"recursive generic model '{definition}' expands beyond the supported type complexity";
+            Error = string.Format(RecursiveModelError, definition);
             return name;
         }
 
@@ -78,11 +226,11 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         if (type.SpecialType == SpecialType.System_Object || type.TypeKind == TypeKind.Dynamic ||
             type is { TypeKind: TypeKind.Class, IsAbstract: true })
         {
-            Error = $"type '{type}' must be a concrete configuration model; object, dynamic and abstract models are not supported";
+            Error = string.Format(ConcreteModelError, type);
         }
         else if (type.IsRefLikeType || !compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
         {
-            Error = $"type '{type}' must be accessible to generated code";
+            Error = string.Format(InaccessibleModelError, type);
         }
         else
         {
@@ -95,20 +243,17 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         }
 
         var byteArray = IsByteArray(type);
-        var arguments = "bool readOnly = false, bool parentCollection = false, bool? conversionProbe = null, bool hasExistingValue = true" +
-            (byteArray ? ", global::System.Func<byte[]> getInitialValue = null" : string.Empty) +
-            (converter is not null ? ", global::System.Action<object> captureConvertedValue = null, bool validateAssignment = false" : string.Empty);
-        var forwarded = "readOnly, parentCollection, conversionProbe, hasExistingValue" +
-            (byteArray ? ", getInitialValue" : string.Empty) +
-            (converter is not null ? ", captureConvertedValue, validateAssignment" : string.Empty);
-        source.Append($"    private static {Name(type)} {name}({Section} section, {Name(type)} option, {arguments})\n")
-            .Append($"        => {name}(section, option, out _, {forwarded});\n")
-            .Append($"    private static {Name(type)} {name}({Section} section, {Name(type)} option, out bool hasNewValue, {arguments})\n")
-            .Append($"        => {name}(section, option, out hasNewValue, out _, {forwarded});\n")
-            .Append($"    private static {Name(type)} {name}({Section} section, {Name(type)} option, out bool hasNewValue, out bool convertedNull, {arguments})\n    {{\n")
-            .Append("        convertedNull = false;\n")
-            .Append($"        hasNewValue = {(type.IsValueType ? WritableCondition : GeneratedSource.FalseLiteral)};\n")
-            .Append(body).Append(EndMethod);
+        var arguments = CommonParameters +
+            (byteArray ? ByteArrayParameter : string.Empty) +
+            (converter is not null ? ConverterParameters : string.Empty);
+        var forwarded = CommonArguments +
+            (byteArray ? ByteArrayArgument : string.Empty) +
+            (converter is not null ? ConverterArguments : string.Empty);
+        var typeName = Name(type);
+        var hasNewValue = type.IsValueType ? WritableCondition : GeneratedSource.FalseLiteral;
+        source.AppendFormat(BinderOverloads, typeName, name, arguments, forwarded)
+            .AppendFormat(BinderImplementation, typeName, name, arguments, hasNewValue)
+            .Append(body).Append(GeneratedSource.EndMethod);
         return name;
     }
 
@@ -116,29 +261,22 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
     {
         if (IsNullable(type))
         {
-            body.Append("        if (IsNullValue(section)) { convertedNull = true; return readOnly ? option : default; }\n");
+            body.Append(BindNullableNull);
         }
         var conversion = converter is null ? GetConversion(type) : null;
         if (conversion is not null)
         {
             AppendScalarChildren(body, type, method);
-            var nullTest = IsNullable(type) ? "global::System.String.IsNullOrEmpty(section.Value)" : "section.Value is null";
-            body.Append($"        convertedNull = {nullTest};\n        var convertedValue = convertedNull ? default({Name(type)}) : {OptionBindingNames.ParseMethod}(section, static value => {conversion});\n")
-                .Append("        if (readOnly) return option;\n        hasNewValue = true;\n        return convertedValue;\n");
+            var nullTest = IsNullable(type) ? NullableNullTest : ScalarNullTest;
+            body.AppendFormat(BindScalar, nullTest, Name(type), conversion);
             return;
         }
 
         if (converter is not null)
         {
-            var nullTest = IsNullable(type) ? "global::System.String.IsNullOrEmpty(section.Value)" : "section.Value is null";
+            var nullTest = IsNullable(type) ? NullableNullTest : ScalarNullTest;
             var convertedType = IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
-            body.Append($"        if (section.Value is not null || IsNullValue(section) || !{AnyChildren})\n        {{\n            global::System.ComponentModel.TypeConverter converter = {converter};\n")
-                .Append("            if ((conversionProbe ??= converter.CanConvertFrom(typeof(string))) == true)\n            {\n")
-                .Append($"                var convertedValue = {nullTest} ? null : ConvertValue<{Name(convertedType)}>(section, converter);\n")
-                .Append("                convertedNull = convertedValue is null;\n                captureConvertedValue?.Invoke(convertedValue);\n")
-                .Append("                if (readOnly) return option;\n                hasNewValue = true;\n")
-                .Append("                if (convertedNull || captureConvertedValue is not null) return default;\n")
-                .Append($"                return validateAssignment ? CastAssignedValue<{Name(convertedType)}>(convertedValue, typeof({Name(type)})) : ({Name(convertedType)})convertedValue;\n            }}\n        }}\n");
+            body.AppendFormat(BindConvertedValue, converter, nullTest, Name(convertedType), Name(type));
         }
 
         AppendComplexBody(body, type, method);
@@ -146,11 +284,11 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
 
     private void AppendScalarChildren(StringBuilder body, ITypeSymbol type, string method)
     {
-        body.Append($"        if (section.Value is null && !IsNullValue(section) && {AnyChildren})\n        {{\n");
+        body.Append(BeginScalarChildren);
         if (IsNullable(type))
         {
             var underlying = ((INamedTypeSymbol)type).TypeArguments[0];
-            body.Append($"            if (readOnly && !option.HasValue) return option;\n            var boundValue = {Build(underlying)}(section, option.GetValueOrDefault(), readOnly: readOnly);\n            return readOnly ? option : boundValue;\n");
+            body.AppendFormat(BindNullableChildren, Build(underlying));
         }
         else
         {
@@ -159,31 +297,29 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
             {
                 AppendRuntimeTypeCheck(body, named);
                 var creation = Construction(named, method);
-                body.Append($"            if (option is null)\n            {{\n                if (readOnly) return option;\n                hasNewValue = true;\n                option = {creation};\n            }}\n");
+                body.AppendFormat(CreateScalarInstance, creation);
             }
             AppendProperties(body, named, method, []);
         }
-        body.Append("        }\n");
+        body.Append(EndBlock);
     }
 
     private void AppendComplexBody(StringBuilder body, ITypeSymbol type, string method)
     {
         if (Name(type) == Section)
         {
-            body.Append("        hasNewValue = !readOnly;\n        return readOnly ? option : section;\n");
+            body.Append(ReturnSection);
         }
         else if (IsNullable(type))
         {
             var underlying = ((INamedTypeSymbol)type).TypeArguments[0];
-            body.Append("        if (readOnly && !option.HasValue) return option;\n        if (section.Value == string.Empty) return readOnly ? option : default;\n")
-                .Append($"        if (!{AnyChildren}) return section.Value is null && !readOnly ? default : option;\n")
-                .Append($"        var boundValue = {Build(underlying)}(section, option.GetValueOrDefault(), conversionProbe: conversionProbe, hasExistingValue: option.HasValue);\n        return readOnly ? option : boundValue;\n");
+            body.AppendFormat(BindNullableValue, Build(underlying));
         }
         else if (type is IArrayTypeSymbol array)
         {
             if (array.Rank != 1)
             {
-                Error = $"array '{type}' must be one-dimensional";
+                Error = string.Format(ArrayRankError, type);
                 return;
             }
 
@@ -195,7 +331,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         }
         else
         {
-            Error = $"type '{type}' is not a supported configuration value";
+            Error = string.Format(UnsupportedModelError, type);
         }
     }
 
@@ -204,7 +340,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         var definition = type.OriginalDefinition.ToDisplayString();
         if (type.TypeKind == TypeKind.Interface && !SupportedCollectionInterfaces.Contains(definition))
         {
-            Error = $"interface '{type}' must be replaced with a concrete configuration model or a supported collection interface";
+            Error = string.Format(UnsupportedInterfaceError, type);
             return;
         }
 
@@ -227,10 +363,9 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         }
 
         var creation = Construction(type, method);
-        body.Append($"        if (!{AnyChildren})\n        {{\n")
-            .Append($"            if (parentCollection && !readOnly && {(type.IsReferenceType ? "option is null" : "!hasExistingValue")} && global::System.String.IsNullOrEmpty(section.Value))\n            {{\n                hasNewValue = true;\n                return {creation};\n            }}\n")
-            .Append(type.IsReferenceType ? "            hasNewValue = !readOnly && option is null && global::System.String.IsNullOrEmpty(section.Value);\n" : string.Empty)
-            .Append("            return option;\n        }\n");
+        body.AppendFormat(CreateCollectionElement, type.IsReferenceType ? MissingOption : MissingValue, creation)
+            .Append(type.IsReferenceType ? MarkMissingReference : string.Empty)
+            .Append(ReturnLeaf);
         AppendRuntimeTypeCheck(body, type);
         var constructor = GetConstructor(type);
         var parameters = constructor?.Parameters.Select(parameter => parameter.Name).ToArray() ?? [];
@@ -238,15 +373,14 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         {
             if (parameters.Length > 0)
             {
-                body.Append("        var created = option is null;\n");
+                body.Append(TrackCreation);
             }
 
-            body.Append("        if (option is null)\n        {\n            if (readOnly) return option;\n            hasNewValue = true;\n")
-                .Append("            option = ").Append(creation).Append(";\n        }\n");
+            body.AppendFormat(CreateReference, creation);
         }
         else
         {
-            body.Append($"        if (!hasExistingValue) option = {creation};\n");
+            body.AppendFormat(InitializeValue, creation);
         }
 
         AppendProperties(body, type, method, parameters);
@@ -259,9 +393,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
             return;
         }
 
-        body.Append("        if (option is not null)\n        {\n            var runtimeType = ((object)option).GetType();\n");
-        body.Append($"            if (runtimeType != typeof({Name(type)}))\n")
-            .Append($"                throw new UnsupportedRuntimeTypeException(runtimeType, typeof({Name(type)}), section.Path);\n        }}\n");
+        body.AppendFormat(CheckRuntimeType, Name(type));
     }
 
     private static INamedTypeSymbol? FindInterface(INamedTypeSymbol type, string name)

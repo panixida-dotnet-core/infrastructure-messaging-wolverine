@@ -14,6 +14,7 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class OptionBindingInitializationTests
 {
+    private const string ModuleAssemblyPrefix = "ModuleOptions_";
     private const string StartupType = "Startup";
     private const string StartupValue = "Value";
     private const string PluginType = "Plugin";
@@ -210,7 +211,7 @@ public sealed class OptionBindingInitializationTests
     }
 
     private static CSharpCompilation CreateCompilation(string source, IEnumerable<MetadataReference> references)
-        => CSharpCompilation.Create("ModuleOptions_" + Guid.NewGuid().ToString("N"),
+        => CSharpCompilation.Create(ModuleAssemblyPrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat),
             [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 

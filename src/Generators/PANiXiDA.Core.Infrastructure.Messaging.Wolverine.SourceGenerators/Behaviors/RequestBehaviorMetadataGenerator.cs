@@ -106,7 +106,7 @@ public sealed partial class RequestBehaviorMetadataGenerator : IIncrementalGener
             var isRequest = message.AllInterfaces.Any(contract =>
                 SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, requestContract));
             var requestFlag = isRequest ? GeneratedSource.TrueLiteral : GeneratedSource.FalseLiteral;
-            registrations.Add($"{RegisterMessageMethod}(typeof({TypeName(message)}), {requestFlag});");
+            registrations.Add(RequestBehaviorMetadataSourceBuilder.Call(RegisterMessageMethod, TypeOf(message), requestFlag));
         }
 
         foreach (var behavior in behaviors)
@@ -160,6 +160,8 @@ public sealed partial class RequestBehaviorMetadataGenerator : IIncrementalGener
             (named.TypeArguments.Any(HasTypeParameter) ||
                 named.ContainingType is not null && HasTypeParameter(named.ContainingType));
     }
+
+    private static string TypeOf(ITypeSymbol type) => GeneratedSource.TypeOf(TypeName(type));
 
     private static string TypeName(ITypeSymbol type)
     {

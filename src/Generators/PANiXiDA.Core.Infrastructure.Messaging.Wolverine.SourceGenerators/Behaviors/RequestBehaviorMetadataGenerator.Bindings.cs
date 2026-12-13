@@ -1,4 +1,4 @@
-using System.Text;
+using System.Globalization;
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -136,24 +136,10 @@ public sealed partial class RequestBehaviorMetadataGenerator
             AddBehavior(registrations, closed!, contracts);
         }
 
-        var closedArgument = supported ? $"typeof({TypeName(closed!)})" : "null";
-        var registration = new StringBuilder()
-                .Append(RegisterBindingMethod).Append("(typeof(")
-                .Append(TypeName(behavior))
-                .Append("), typeof(")
-                .Append(TypeName(pair.Request))
-                .Append("), typeof(")
-                .Append(TypeName(pair.Result))
-                .Append("), typeof(")
-                .Append(TypeName(contract))
-                .Append("), ")
-                .Append(closedArgument);
-        if (handler is not null)
-        {
-            registration.Append(", typeof(").Append(TypeName(handler)).Append(')');
-        }
-
-        registrations.Add(registration.Append(");").ToString());
+        var closedArgument = supported ? TypeOf(closed!) : GeneratedSource.NullLiteral;
+        registrations.Add(RequestBehaviorMetadataSourceBuilder.Call(RegisterBindingMethod,
+            TypeOf(behavior), TypeOf(pair.Request), TypeOf(pair.Result), TypeOf(contract),
+            closedArgument, handler is null ? null : TypeOf(handler)));
     }
 
     private static void AddBehavior(
@@ -166,22 +152,15 @@ public sealed partial class RequestBehaviorMetadataGenerator
             .ToArray();
         var supported = type.AllInterfaces
             .Where(contract => IsContract(contract, contracts))
-            .Select(contract => $"typeof({TypeName(contract.OriginalDefinition)})")
+            .Select(contract => TypeOf(contract.OriginalDefinition))
             .Distinct()
             .OrderBy(name => name, StringComparer.Ordinal);
         var parameters = constructors.Length == 1 && !HasTypeParameter(type) && !type.IsUnboundGenericType
-            ? string.Join(", ", constructors[0].Parameters.Select(parameter => $"typeof({TypeName(parameter.Type)})"))
-            : string.Empty;
-        var registration = new StringBuilder()
-            .Append(RegisterBehaviorMethod).Append("(typeof(")
-            .Append(TypeName(type))
-            .Append("), ")
-            .Append(constructors.Length)
-            .Append(", new global::System.Type[] { ")
-            .Append(string.Join(", ", supported))
-            .Append(" }, new global::System.Type[] { ")
-            .Append(parameters)
-            .Append(" });");
-        registrations.Add(registration.ToString());
+            ? constructors[0].Parameters.Select(parameter => TypeOf(parameter.Type))
+            : Enumerable.Empty<string>();
+        registrations.Add(RequestBehaviorMetadataSourceBuilder.Call(RegisterBehaviorMethod,
+            TypeOf(type), constructors.Length.ToString(CultureInfo.InvariantCulture),
+            RequestBehaviorMetadataSourceBuilder.TypeArray(supported),
+            RequestBehaviorMetadataSourceBuilder.TypeArray(parameters)));
     }
 }

@@ -15,6 +15,13 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class ValidatorRegistrationGeneratorTests
 {
+    private const string ApplicationPrefix = "Application_";
+    private const string HostPrefix = "Host_";
+    private const string StablePrefix = "Stable_";
+    private const string ValidatorsPrefix = "Validators_";
+    private const string MissingDependencyAssembly = "WithoutFluentValidation";
+    private const string HostSource = "public static class Host;";
+    private const string FluentValidationFile = "FluentValidation.dll";
     private const string AdapterName = "Wolverine";
     private const string PeerHintName = "PeerValidators.g.cs";
     private const string AssemblyIdentityMismatchId = "CS1701";
@@ -46,7 +53,7 @@ public sealed class ValidatorRegistrationGeneratorTests
             "using FluentValidation; public sealed class Validator : AbstractValidator<string>;",
             generate: false,
             includeAdapter: false);
-        var host = Compile("public static class Host;", references: [application.Reference]);
+        var host = Compile(HostSource, references: [application.Reference]);
         RuntimeHelpers.RunModuleConstructor(host.Assembly.ManifestModule.ModuleHandle);
         var services = new ServiceCollection();
 
@@ -65,7 +72,7 @@ public sealed class ValidatorRegistrationGeneratorTests
     public void GeneratorShouldMergeDeclaringAndHostRegistrations()
     {
         var application = Compile(Source);
-        var host = Compile("public static class Host;", references: [application.Reference]);
+        var host = Compile(HostSource, references: [application.Reference]);
         RuntimeHelpers.RunModuleConstructor(host.Assembly.ManifestModule.ModuleHandle);
         var services = new ServiceCollection();
 
@@ -92,7 +99,7 @@ public sealed class ValidatorRegistrationGeneratorTests
                 cancellationToken: TestContext.Current.CancellationToken)
             .Success.ShouldBeTrue();
         var reference = MetadataReference.CreateFromImage(referenceImage.ToArray());
-        var host = Compile("public static class Host;", references: [reference]);
+        var host = Compile(HostSource, references: [reference]);
         var context = new AssemblyLoadContext("RebuiltApplication", isCollectible: true);
         replacementImage.Position = 0;
         var replacement = context.LoadFromStream(replacementImage);
@@ -124,7 +131,7 @@ public sealed class ValidatorRegistrationGeneratorTests
     public void GeneratorShouldIsolateAssemblyLoadContexts(bool generateInDeclaringAssembly)
     {
         var module = Compile(PeerValidatorSource, generate: generateInDeclaringAssembly);
-        var host = Compile("public static class Host;", references: [module.Reference]);
+        var host = Compile(HostSource, references: [module.Reference]);
         var firstContext = new AssemblyLoadContext("First", isCollectible: true);
         var secondContext = new AssemblyLoadContext("Second", isCollectible: true);
         using var firstImage = new MemoryStream(module.Image);
@@ -163,7 +170,7 @@ public sealed class ValidatorRegistrationGeneratorTests
     public void GeneratorShouldAllowAssemblyLoadContextUnloading(bool referenced)
     {
         var module = Compile(PeerValidatorSource, generate: !referenced);
-        var host = referenced ? Compile("public static class Host;", references: [module.Reference]) : module;
+        var host = referenced ? Compile(HostSource, references: [module.Reference]) : module;
         var context = RegisterAndUnload(host.Image, referenced ? module.Assembly : null);
 
         for (var attempt = 0; attempt < 10 && context.IsAlive; attempt++)
@@ -182,7 +189,7 @@ public sealed class ValidatorRegistrationGeneratorTests
     public void GeneratorShouldIgnoreUnresolvableHostReferences(bool invalidFile)
     {
         var module = Compile(PeerValidatorSource);
-        var host = Compile("public static class Host;", references: [module.Reference]);
+        var host = Compile(HostSource, references: [module.Reference]);
         var context = new RejectingReferenceLoadContext(module.Assembly.GetName().Name!, invalidFile);
         using var image = new MemoryStream(host.Image);
         var hostAssembly = context.LoadFromStream(image);
@@ -214,7 +221,7 @@ public sealed class ValidatorRegistrationGeneratorTests
         var application = Compile("using FluentValidation; " + declaration, generate: !referenced);
         if (referenced)
         {
-            var host = Compile("public static class Host;", references: [application.Reference]);
+            var host = Compile(HostSource, references: [application.Reference]);
             RuntimeHelpers.RunModuleConstructor(host.Assembly.ManifestModule.ModuleHandle);
             ValidatorRegistry.AddValidators(new ServiceCollection(), [host.Assembly]);
         }
@@ -246,14 +253,14 @@ public sealed class ValidatorRegistrationGeneratorTests
     {
         var compilation = CreateCompilation(
             "public static class Application;",
-            "Application_" + Guid.NewGuid().ToString("N"),
+            ApplicationPrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat),
             includeAdapter: false);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PeerValidatorGenerator(PeerValidatorSource));
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var applicationCompilation, out _, TestContext.Current.CancellationToken);
         var application = Emit(applicationCompilation, string.Empty);
         var hostCompilation = CreateCompilation(
-            "public static class Host;",
-            "Host_" + Guid.NewGuid().ToString("N"),
+            HostSource,
+            HostPrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat),
             references: [application.Reference]);
         var result = Generate(hostCompilation);
         var host = Emit(result.Compilation, result.Source);
@@ -294,7 +301,7 @@ public sealed class ValidatorRegistrationGeneratorTests
     [Fact(DisplayName = "Validator registration output is stable when rule bodies change")]
     public void GeneratorShouldKeepOutputStableForRuleChanges()
     {
-        var name = "Stable_" + Guid.NewGuid().ToString("N");
+        var name = StablePrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat);
         var original = Generate(CreateCompilation(Source, name));
         var changed = Generate(CreateCompilation(Source.Replace(".NotEmpty()", ".MinimumLength(3)"), name));
 
@@ -315,7 +322,7 @@ public sealed class ValidatorRegistrationGeneratorTests
             public sealed class OldValidator : AbstractValidator<string>;
             """,
             generate: false);
-        var host = Compile("public static class Host;", references: [application.Reference]);
+        var host = Compile(HostSource, references: [application.Reference]);
         RuntimeHelpers.RunModuleConstructor(host.Assembly.ManifestModule.ModuleHandle);
         var services = new ServiceCollection();
         ValidatorRegistry.AddValidators(services, [host.Assembly]);
@@ -328,9 +335,9 @@ public sealed class ValidatorRegistrationGeneratorTests
     [Fact(DisplayName = "Validator generation is disabled when FluentValidation is absent")]
     public void GeneratorShouldRequireFluentValidationContract()
     {
-        var compilation = CreateCompilation("public static class Host;", "WithoutFluentValidation");
+        var compilation = CreateCompilation(HostSource, MissingDependencyAssembly);
         var fluentValidation = compilation.References.Single(reference =>
-            Path.GetFileName(reference.Display) == "FluentValidation.dll");
+            Path.GetFileName(reference.Display) == FluentValidationFile);
 
         var result = Generate(compilation.RemoveReferences(fluentValidation));
 
@@ -343,7 +350,7 @@ public sealed class ValidatorRegistrationGeneratorTests
         bool includeAdapter = true,
         MetadataReference[]? references = null)
     {
-        var compilation = CreateCompilation(source, "Validators_" + Guid.NewGuid().ToString("N"), includeAdapter, references);
+        var compilation = CreateCompilation(source, ValidatorsPrefix + Guid.NewGuid().ToString(TestMetadataNames.CompactGuidFormat), includeAdapter, references);
         var result = generate ? Generate(compilation) : (Compilation: (Compilation)compilation, Source: string.Empty);
         return Emit(result.Compilation, result.Source);
     }
@@ -404,7 +411,7 @@ public sealed class ValidatorRegistrationGeneratorTests
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         diagnostics.ShouldBeEmpty();
         output.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).ShouldBeEmpty();
-        return (output, string.Join("\n", driver.GetRunResult().Results.Single().GeneratedSources.Select(item => item.SourceText.ToString())));
+        return (output, string.Join(TestMetadataNames.SourceSeparator, driver.GetRunResult().Results.Single().GeneratedSources.Select(item => item.SourceText.ToString())));
     }
 
     internal sealed record Module(

@@ -15,10 +15,95 @@ internal sealed partial class OptionBindingSourceBuilder
     private const string ConstructorAccessor = "Constructor";
     private const string MethodAccessor = "Method, Name = ";
     private const string AccessorMethod = "Invoke";
+    private const string AccessorSuffix = "." + AccessorMethod;
     private const string FactorySuffix = "Create";
     private const string ParameterSuffix = "Parameter";
     private const string ArgumentPrefix = "argument";
     private const string SectionVariable = "section";
+
+    private const string ParameterCast = "({0}){1}{2}";
+    private const string ArgumentDeclaration = "{0} " + ArgumentPrefix + "{1}";
+    private const string ReceiverDeclaration = "{0}{1} " + OptionVariable;
+    private const string MissingPropertySeparator = ",";
+    private const string InvalidParameters = "one or more parameters cannot be bound to. Constructor parameters cannot be declared as in, out, or ref. Invalid parameters are: '{0}'";
+    private const string MissingProperties = "one or more parameters cannot be bound to. Constructor parameters must have corresponding properties. Fields are not supported. Missing properties are: '{0}'";
+    private const string GetParameterSection = "section.GetSection";
+    private const string InvokeConstructor = "return {0}({1});";
+
+    private const string ConstructorSignature = $$$"""
+            private static {0} {1}{{{ConstructorSuffix}}}({2})
+            {{
+
+        """;
+
+    private const string ReturnKeyword = "return ";
+    private const string CheckParameterSection = "        if (!global::Microsoft.Extensions.Configuration.ConfigurationExtensions.Exists(section)) {0};\n";
+    private const string NonEmptySection = " && section.Value != string.Empty";
+    private const string LeafSection = " && !" + AnyChildren;
+
+    private const string RejectUnconvertibleParameter = """
+                if (section.Value is not null{0}{1} && !({2}))
+                    throw new global::System.ArgumentException($"Object of type 'System.String' cannot be converted to type '{{typeof({3})}}'.");
+
+        """;
+
+    private const string BindParameter = """
+                var value = {0}(section, default, out _, out var convertedNull, hasExistingValue: false{1});
+                if (convertedNull) {2};
+
+        """;
+
+    private const string MergeParameterSeed = $$$"""
+                if (section.Value is {{ Length: > 0 }} seed && {{{AnyChildren}}})
+                    return MergeConstructorSeed<{0}>(seed, value);
+
+        """;
+
+    private const string ReturnOptionalValue = "        return value is null ? {0} : value;\n";
+    private const string ReturnValue = "        return value;\n";
+
+    private const string ParameterSignature = $$$"""
+            private static {0} {1}({{{Section}}} section)
+            {{
+
+        """;
+
+    private const string InvocationException = "new global::System.Reflection.TargetInvocationException(exception)";
+    private const string ActivationException = "new global::System.InvalidOperationException($\"Failed to create instance of type '{{typeof({0})}}'.\", {1})";
+
+    private const string GuardedInvocation = """
+        {0}try
+        {0}{{
+        {0}    {1}
+        {0}}}
+        {0}catch (global::System.Exception exception)
+        {0}{{
+        {0}    throw {2};
+        {0}}}
+
+        """;
+
+    private const string MissingParameterException = "throw new global::System.InvalidOperationException($\"Cannot create instance of type '{{typeof({0})}}' because parameter '{1}' has no matching config. Each parameter in the constructor that does not have a default value must have a corresponding config entry.\")";
+    private const string DecimalSuffix = "m";
+    private const string ThrowInvalidConstruction = "    private static {0} {1}() => throw new global::System.InvalidOperationException($\"Cannot create instance of type '{{typeof({0})}}' because \" + {2});\n";
+    private const string AccessorDeclaration = "    private static class {0}{1}\n";
+    private const string AccessorConstraint = "        where {0} : {1}\n";
+    private const string BeginAccessor = "    {\n";
+    private const string EscapedParameterPrefix = " @";
+    private const string VoidType = "void";
+
+    private const string AccessorSignature = $$$"""
+                [{{{Accessor}}}({{{AccessorKind}}}{0})]
+                internal static extern {1} {{{AccessorMethod}}}({2});
+            }}
+
+        """;
+
+    private const string UnmanagedConstraint = "unmanaged";
+    private const string StructConstraint = "struct";
+    private const string ClassConstraint = "class";
+    private const string NotNullConstraint = "notnull";
+    private const string ConstructorConstraint = "new()";
 
     private string Construction(INamedTypeSymbol type, string method)
     {
@@ -32,98 +117,95 @@ internal sealed partial class OptionBindingSourceBuilder
 
         if (type.IsValueType && constructor.IsImplicitlyDeclared)
         {
-            return "default(" + Name(type) + ")";
+            return GeneratedSource.Invoke(DefaultValue, Name(type));
         }
 
         var properties = GetProperties(type, includeNonBindable: true).ToArray();
         var invalid = constructor.Parameters.FirstOrDefault(parameter => parameter.RefKind != RefKind.None);
         if (invalid is not null)
         {
-            return InvalidConstruction(type, method, $"one or more parameters cannot be bound to. Constructor parameters cannot be declared as in, out, or ref. Invalid parameters are: '{invalid.Name}'");
+            return InvalidConstruction(type, method, string.Format(InvalidParameters, invalid.Name));
         }
         var missing = constructor.Parameters.Where(parameter => !properties.Any(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)))
             .Select(parameter => parameter.Name).ToArray();
         if (missing.Length > 0)
         {
-            return InvalidConstruction(type, method, $"one or more parameters cannot be bound to. Constructor parameters must have corresponding properties. Fields are not supported. Missing properties are: '{string.Join(",", missing)}'");
+            return InvalidConstruction(type, method, string.Format(MissingProperties, string.Join(MissingPropertySeparator, missing)));
         }
         var arguments = new List<string>();
         var signature = new List<string>();
         foreach (var parameter in constructor.Parameters)
         {
-            var section = "section.GetSection(" + SymbolDisplay.FormatLiteral(parameter.Name, true) + ")";
-            arguments.Add(AppendParameter(type, parameter, method + ParameterSuffix + arguments.Count) + "(" + section + ")");
-            signature.Add(Name(parameter.Type) + " " + ArgumentPrefix + signature.Count);
+            var section = GeneratedSource.Invoke(GetParameterSection, SymbolDisplay.FormatLiteral(parameter.Name, true));
+            var parameterMethod = AppendParameter(type, parameter, method + ParameterSuffix + arguments.Count);
+            arguments.Add(GeneratedSource.Invoke(parameterMethod, section));
+            signature.Add(string.Format(ArgumentDeclaration, Name(parameter.Type), signature.Count));
         }
 
         var invocation = properties.Any(property => property.IsRequired)
             ? AppendAccessor(constructor, method + FactorySuffix)
-            : "new " + Name(type);
+            : NewExpression + Name(type);
         var body = new StringBuilder();
         var parameterNames = Enumerable.Range(0, arguments.Count).Select(index => ArgumentPrefix + index);
-        AppendInvocation(body, $"return {invocation}({string.Join(", ", parameterNames)});",
+        AppendInvocation(body, string.Format(InvokeConstructor, invocation, string.Join(GeneratedSource.ArgumentSeparator, parameterNames)),
             activationType: arguments.Count == 0 ? Name(type) : null);
-        source.Append($"    private static {Name(type)} {method}{ConstructorSuffix}({string.Join(", ", signature)})\n    {{\n")
-            .Append(body).Append(EndMethod);
+        source.AppendFormat(ConstructorSignature, Name(type), method, string.Join(GeneratedSource.ArgumentSeparator, signature))
+            .Append(body).Append(GeneratedSource.EndMethod);
 
-        return method + ConstructorSuffix + "(" + string.Join(", ", arguments) + ")";
+        return GeneratedSource.Invoke(method + ConstructorSuffix, string.Join(GeneratedSource.ArgumentSeparator, arguments));
     }
 
     private string AppendParameter(INamedTypeSymbol type, IParameterSymbol parameter, string method)
     {
         var parameterType = parameter.Type;
         var missing = MissingParameter(type, parameter);
-        var missingStatement = parameter.HasExplicitDefaultValue ? "return " + missing : missing;
+        var missingStatement = parameter.HasExplicitDefaultValue ? ReturnKeyword + missing : missing;
         var body = new StringBuilder();
         if (Name(parameterType) != Section)
         {
-            body.Append($"        if (!global::Microsoft.Extensions.Configuration.ConfigurationExtensions.Exists(section)) {missingStatement};\n");
+            body.AppendFormat(CheckParameterSection, missingStatement);
         }
         AppendConversionProbe(body, parameterType);
         var conversion = ScalarConversionCondition(parameterType, SectionVariable);
         var arraySeed = false;
         if (conversion != GeneratedSource.TrueLiteral)
         {
-            var nullableEmpty = IsNullable(parameterType) ? " && section.Value != string.Empty" : string.Empty;
+            var nullableEmpty = IsNullable(parameterType) ? NonEmptySection : string.Empty;
             arraySeed = IsArrayLike(parameterType);
-            var arrayLeaf = arraySeed ? $" && !{AnyChildren}" : string.Empty;
-            body.Append($"        if (section.Value is not null{nullableEmpty}{arrayLeaf} && !({conversion}))\n")
-                .Append($"            throw new global::System.ArgumentException($\"Object of type 'System.String' cannot be converted to type '{{typeof({Name(parameterType)})}}'.\");\n");
+            var arrayLeaf = arraySeed ? LeafSection : string.Empty;
+            body.AppendFormat(RejectUnconvertibleParameter, nullableEmpty, arrayLeaf, conversion, Name(parameterType));
         }
 
-        body.Append($"        var value = {Build(parameterType)}(section, default, out _, out var convertedNull, hasExistingValue: false{ConversionArgument(parameterType, validateAssignment: true)});\n")
-            .Append($"        if (convertedNull) {missingStatement};\n");
+        body.AppendFormat(BindParameter, Build(parameterType), ConversionArgument(parameterType, validateAssignment: true), missingStatement);
         if (arraySeed)
         {
             var element = parameterType is IArrayTypeSymbol array ? array.ElementType : ((INamedTypeSymbol)parameterType).TypeArguments[0];
-            body.Append($"        if (section.Value is {{ Length: > 0 }} seed && {AnyChildren})\n")
-                .Append($"            return MergeConstructorSeed<{Name(element)}>(seed, value);\n");
+            body.AppendFormat(MergeParameterSeed, Name(element));
         }
         body.Append(parameterType.IsReferenceType || IsNullable(parameterType)
-            ? $"        return value is null ? {missing} : value;\n"
-            : "        return value;\n");
-        source.Append($"    private static {Name(parameterType)} {method}({Section} section)\n    {{\n")
-            .Append(body).Append(EndMethod);
+            ? string.Format(ReturnOptionalValue, missing)
+            : ReturnValue);
+        source.AppendFormat(ParameterSignature, Name(parameterType), method)
+            .Append(body).Append(GeneratedSource.EndMethod);
         return method;
     }
 
-    private static void AppendInvocation(StringBuilder body, string statement, string? activationType = null, string indent = "        ")
+    private static void AppendInvocation(StringBuilder body, string statement, string? activationType = null, string indent = GeneratedSource.StatementIndent)
     {
-        var exception = "new global::System.Reflection.TargetInvocationException(exception)";
+        var exception = InvocationException;
         if (activationType is not null)
         {
-            exception = $"new global::System.InvalidOperationException($\"Failed to create instance of type '{{typeof({activationType})}}'.\", {exception})";
+            exception = string.Format(ActivationException, activationType, exception);
         }
 
-        body.Append($"{indent}try\n{indent}{{\n{indent}    {statement}\n{indent}}}\n")
-            .Append($"{indent}catch (global::System.Exception exception)\n{indent}{{\n{indent}    throw {exception};\n{indent}}}\n");
+        body.AppendFormat(GuardedInvocation, indent, statement, exception);
     }
 
     private static string MissingParameter(INamedTypeSymbol type, IParameterSymbol parameter)
     {
         if (!parameter.HasExplicitDefaultValue)
         {
-            return $"throw new global::System.InvalidOperationException($\"Cannot create instance of type '{{typeof({Name(type)})}}' because parameter '{parameter.Name}' has no matching config. Each parameter in the constructor that does not have a default value must have a corresponding config entry.\")";
+            return string.Format(MissingParameterException, Name(type), parameter.Name);
         }
 
         if (parameter.ExplicitDefaultValue is null)
@@ -131,15 +213,16 @@ internal sealed partial class OptionBindingSourceBuilder
             return DefaultValue;
         }
 
-        var suffix = parameter.ExplicitDefaultValue is decimal ? "m" : string.Empty;
-        return "(" + Name(parameter.Type) + ")" + SymbolDisplay.FormatPrimitive(parameter.ExplicitDefaultValue, quoteStrings: true, useHexadecimalNumbers: false) + suffix;
+        var suffix = parameter.ExplicitDefaultValue is decimal ? DecimalSuffix : string.Empty;
+        var literal = SymbolDisplay.FormatPrimitive(parameter.ExplicitDefaultValue, quoteStrings: true, useHexadecimalNumbers: false);
+        return string.Format(ParameterCast, Name(parameter.Type), literal, suffix);
     }
 
     private string InvalidConstruction(INamedTypeSymbol type, string method, string message)
     {
         var factory = method + InvalidConstructorSuffix;
-        source.Append($"    private static {Name(type)} {factory}() => throw new global::System.InvalidOperationException($\"Cannot create instance of type '{{typeof({Name(type)})}}' because \" + {SymbolDisplay.FormatLiteral(message, true)});\n");
-        return factory + "()";
+        source.AppendFormat(ThrowInvalidConstruction, Name(type), factory, SymbolDisplay.FormatLiteral(message, true));
+        return factory + EmptyArguments;
     }
 
     private string AppendAccessor(IMethodSymbol target, string accessorName)
@@ -158,29 +241,32 @@ internal sealed partial class OptionBindingSourceBuilder
                 ? parameterNames[Array.FindIndex(parameters, candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter))]
                 : part.ToString()));
         var definition = target.OriginalDefinition;
-        var generic = parameters.Length == 0 ? string.Empty : "<" + string.Join(", ", parameterNames) + ">";
-        source.Append($"    private static class {accessorName}{generic}\n");
+        var generic = parameters.Length == 0 ? string.Empty : GeneratedSource.TypeArguments(string.Join(GeneratedSource.ArgumentSeparator, parameterNames));
+        source.AppendFormat(AccessorDeclaration, accessorName, generic);
         for (var index = 0; index < parameters.Length; index++)
         {
             var constraints = GetConstraints(parameters[index], DefinitionName);
             if (constraints.Count > 0)
             {
-                source.Append($"        where {parameterNames[index]} : {string.Join(", ", constraints)}\n");
+                source.AppendFormat(AccessorConstraint, parameterNames[index], string.Join(GeneratedSource.ArgumentSeparator, constraints));
             }
         }
 
-        source.Append("    {\n");
+        source.Append(BeginAccessor);
         var constructor = target.MethodKind == MethodKind.Constructor;
         var kind = constructor ? ConstructorAccessor : MethodAccessor + SymbolDisplay.FormatLiteral(target.MetadataName, true);
-        var signature = definition.Parameters.Select(parameter => DefinitionName(parameter.Type) + " @" + parameter.Name).ToList();
+        var signature = definition.Parameters.Select(parameter => DefinitionName(parameter.Type) + EscapedParameterPrefix + parameter.Name).ToList();
         if (!constructor)
         {
-            signature.Insert(0, (target.ContainingType.IsValueType ? "ref " : string.Empty) + DefinitionName(definition.ContainingType) + " option");
+            var modifier = target.ContainingType.IsValueType ? ReferenceModifier : string.Empty;
+            signature.Insert(0, string.Format(ReceiverDeclaration, modifier, DefinitionName(definition.ContainingType)));
         }
 
-        source.Append($"        [{Accessor}({AccessorKind}{kind})]\n")
-            .Append($"        internal static extern {(constructor ? DefinitionName(definition.ContainingType) : "void")} {AccessorMethod}({string.Join(", ", signature)});\n    }}\n");
-        return accessorName + (arguments.Length == 0 ? string.Empty : "<" + string.Join(", ", arguments.Select(Name)) + ">") + "." + AccessorMethod;
+        var returnType = constructor ? DefinitionName(definition.ContainingType) : VoidType;
+        source.AppendFormat(AccessorSignature, kind, returnType, string.Join(GeneratedSource.ArgumentSeparator, signature));
+        var typeArguments = arguments.Length == 0 ? string.Empty
+            : GeneratedSource.TypeArguments(string.Join(GeneratedSource.ArgumentSeparator, arguments.Select(Name)));
+        return accessorName + typeArguments + AccessorSuffix;
     }
 
     private static List<string> GetConstraints(ITypeParameterSymbol parameter, Func<ISymbol, string> name)
@@ -188,25 +274,25 @@ internal sealed partial class OptionBindingSourceBuilder
         var constraints = new List<string>();
         if (parameter.HasUnmanagedTypeConstraint)
         {
-            constraints.Add("unmanaged");
+            constraints.Add(UnmanagedConstraint);
         }
         else if (parameter.HasValueTypeConstraint)
         {
-            constraints.Add("struct");
+            constraints.Add(StructConstraint);
         }
         else if (parameter.HasReferenceTypeConstraint)
         {
-            constraints.Add("class");
+            constraints.Add(ClassConstraint);
         }
         else if (parameter.HasNotNullConstraint)
         {
-            constraints.Add("notnull");
+            constraints.Add(NotNullConstraint);
         }
 
         constraints.AddRange(parameter.ConstraintTypes.Select(type => name(type)));
         if (parameter.HasConstructorConstraint)
         {
-            constraints.Add("new()");
+            constraints.Add(ConstructorConstraint);
         }
         return constraints;
     }

@@ -294,10 +294,8 @@ Requirements and limits:
 
 - Keep analyzer assets enabled. These registrations need no additional attributes, setup or `EnableConfigurationBindingGenerator` flag.
   Applications may enable Microsoft's generator for other configuration binding calls; both generators can coexist.
-- A nested options class must be accessible to the generated binder. For an explicitly `private` class, the IDE can offer to make it `internal` for `PWOLVERINE101` when the binder can be generated safely. Fix All supports document, project and solution scopes.
-- Declare concrete model types. `object`, `dynamic`, abstract models and user-defined model interfaces produce `PWOLVERINE101`, including inside collections.
-  Standard collection interfaces and `IConfigurationSection` are supported; custom interfaces extending collections also produce `PWOLVERINE101`. Runtime subtypes and configured abstract framework members (such as `CultureInfo.Calendar`) throw `NotSupportedException`.
-- Generic models whose recursive members keep expanding their type arguments produce `PWOLVERINE101`.
+- The binder supports standard collection interfaces and `IConfigurationSection`.
+- Runtime subtypes and configured abstract framework members (such as `CultureInfo.Calendar`) throw `NotSupportedException`.
 - Dictionary keys support strings, enums and integer types from `sbyte`/`byte` to `long`/`ulong`. `ISet<T>`/`IReadOnlySet<T>` bind strings and enums; concrete collections such as `HashSet<int>` also support other element types.
 - Custom `TypeConverter` types must be accessible, with a public parameterless or `System.Type` constructor; Native AOT publishing also requires their implementations to support trimming/Native AOT.
 
@@ -421,9 +419,6 @@ Missing validator registrations fail explicitly at startup without reflection sc
 Validators within each discovery assembly are registered in deterministic type-name order.
 Rebuild and republish the host together with changed discovery assemblies to regenerate
 their validator registrations.
-Validators emitted by another source generator must be compiled in a referenced project,
-such as Application, so the host can discover them. Generating them alongside Wolverine
-registrations in the same project produces diagnostic `PWOLVERINE001`.
 
 Custom behaviors can be appended or inserted before or after any behavior in the same stage:
 

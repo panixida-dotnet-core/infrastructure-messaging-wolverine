@@ -9,6 +9,11 @@ internal sealed partial class OptionTypeDiscovery
 {
     private const string RecordCloneMethod = "<Clone>$";
 
+    private const string SubstitutionSeparator = ";";
+    private const string MemberSeparator = ".";
+    private const string AssignmentSeparator = "=";
+    private const string KeySeparator = "|";
+
     private void VisitGenericField(IFieldSymbol field, TypeSubstitutions substitutions)
     {
         var containing = field.ContainingType!;
@@ -164,8 +169,8 @@ internal sealed partial class OptionTypeDiscovery
             return;
         }
 
-        var key = definition.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat) + "|" + instanceInitializers + "|" + string.Join(";", substitutions
-            .Select(pair => pair.Key.ContainingSymbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat) + "." + pair.Key.Name + "=" + pair.Value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
+        var key = definition.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat) + KeySeparator + instanceInitializers + KeySeparator + string.Join(SubstitutionSeparator, substitutions
+            .Select(pair => pair.Key.ContainingSymbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat) + MemberSeparator + pair.Key.Name + AssignmentSeparator + pair.Value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
             .OrderBy(value => value, StringComparer.Ordinal));
         if (!visited.Add(key))
         {

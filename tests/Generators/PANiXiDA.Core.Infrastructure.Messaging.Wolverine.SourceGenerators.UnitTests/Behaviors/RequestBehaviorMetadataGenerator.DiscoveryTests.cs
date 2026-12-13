@@ -7,10 +7,14 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed partial class RequestBehaviorMetadataGeneratorTests
 {
+    private const string ContractsAssembly = "MessageContracts";
+    private const string HelpersAssembly = "AdapterHelpers";
+    private const string PairsAssembly = "Pairs";
+
     [Fact(DisplayName = "Events from domain-only contract assemblies receive generated behavior bindings")]
     public void GeneratorShouldDiscoverDomainOnlyContracts()
     {
-        var contracts = CSharpCompilation.Create("MessageContracts",
+        var contracts = CSharpCompilation.Create(ContractsAssembly,
             [CSharpSyntaxTree.ParseText("public sealed record ExternalEvent : PANiXiDA.Core.Domain.DomainEvents.DomainEvent;",
                 cancellationToken: TestContext.Current.CancellationToken)], References(true),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -122,7 +126,7 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
     [InlineData("PANiXiDA.Core.Application.Messaging.Mediator.Contracts.IRequest<int>")]
     public void GeneratorShouldInspectReferencedAdapterAssemblies(string referencedType)
     {
-        var referencedCompilation = CSharpCompilation.Create("AdapterHelpers",
+        var referencedCompilation = CSharpCompilation.Create(HelpersAssembly,
             [CSharpSyntaxTree.ParseText($$"""
                 public class AdapterHelper
                 {
@@ -145,7 +149,7 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
         const string secondType = "B";
         const string comparerName = "RequestPairComparer";
         const string source = $"class {firstType}; class {secondType};";
-        var compilation = CSharpCompilation.Create("Pairs", [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)]);
+        var compilation = CSharpCompilation.Create(PairsAssembly, [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)]);
         var a = compilation.GetTypeByMetadataName(firstType)!;
         var b = compilation.GetTypeByMetadataName(secondType)!;
         var comparerType = typeof(RequestBehaviorMetadataGenerator).GetNestedType(comparerName, System.Reflection.BindingFlags.NonPublic)!;

@@ -7,6 +7,13 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.O
 
 public sealed partial class OptionAccessibilityCodeFixProviderTests
 {
+    private const string ChildFile = "Child.cs";
+    private const string GeneratedFile = "Options.g.cs";
+    private const string LinkedFile = "LinkedOptions.cs";
+    private const string AnalyzerConfigFile = ".editorconfig";
+    private const string FirstProject = "First";
+    private const string SecondProject = "Second";
+
     [Theory(DisplayName = "The option fix skips declarations outside its accessibility contract")]
     [InlineData("file class Settings : KafkaBrokerOption;")]
     [InlineData("class Owner { class Settings : KafkaBrokerOption; }")]
@@ -54,7 +61,7 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
         var other = workspace.AddDocument("""
             class Settings;
             class Child : Owner { private Settings Create() => new(); }
-            """, "Child.cs", document.Project);
+            """, ChildFile, document.Project);
         var compilation = await other.Project.GetCompilationAsync(OptionWorkspace.Token);
         compilation!.GetDiagnostics(OptionWorkspace.Token).ShouldNotContain(item => item.Severity == DiagnosticSeverity.Error);
 
@@ -67,7 +74,7 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
     public async Task FixShouldSkipGeneratedFiles()
     {
         using var workspace = new OptionWorkspace();
-        var document = workspace.AddDocument(SimpleOptions, "Options.g.cs");
+        var document = workspace.AddDocument(SimpleOptions, GeneratedFile);
 
         var actions = await workspace.ActionsAsync(document);
 
@@ -78,12 +85,12 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
     public async Task FixShouldSkipLinkedFiles()
     {
         using var workspace = new OptionWorkspace();
-        var first = workspace.AddProject("First");
-        var second = workspace.AddProject("Second");
-        var path = Path.Combine(Path.GetTempPath(), "LinkedOptions.cs");
+        var first = workspace.AddProject(FirstProject);
+        var second = workspace.AddProject(SecondProject);
+        var path = Path.Combine(Path.GetTempPath(), LinkedFile);
         var text = "using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options; " + SimpleOptions;
-        var document = workspace.Current.GetProject(first.Id)!.AddDocument("Options.cs", text, filePath: path);
-        var linked = document.Project.Solution.GetProject(second.Id)!.AddDocument("Options.cs", text, filePath: path);
+        var document = workspace.Current.GetProject(first.Id)!.AddDocument(OptionWorkspace.OptionsFile, text, filePath: path);
+        var linked = document.Project.Solution.GetProject(second.Id)!.AddDocument(OptionWorkspace.OptionsFile, text, filePath: path);
 
         var actions = await workspace.ActionsAsync(linked);
 
@@ -108,9 +115,9 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
     {
         using var workspace = new OptionWorkspace();
         var directory = Path.GetTempPath();
-        var document = workspace.AddDocument(SimpleOptions).WithFilePath(Path.Combine(directory, "Options.cs"));
-        var project = document.Project.AddAnalyzerConfigDocument(".editorconfig",
-            SourceText.From("[*.cs]\ngenerated_code = true"), filePath: Path.Combine(directory, ".editorconfig")).Project;
+        var document = workspace.AddDocument(SimpleOptions).WithFilePath(Path.Combine(directory, OptionWorkspace.OptionsFile));
+        var project = document.Project.AddAnalyzerConfigDocument(AnalyzerConfigFile,
+            SourceText.From("[*.cs]\ngenerated_code = true"), filePath: Path.Combine(directory, AnalyzerConfigFile)).Project;
 
         var actions = await workspace.ActionsAsync(project.GetDocument(document.Id)!);
 
