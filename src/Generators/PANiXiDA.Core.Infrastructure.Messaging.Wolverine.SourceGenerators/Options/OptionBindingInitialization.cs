@@ -3,6 +3,8 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Options;
+
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
 
 internal sealed class OptionBindingInitialization
@@ -43,7 +45,7 @@ internal sealed class OptionBindingInitialization
         if (declaredHere)
         {
             metadata.Append("[assembly: global::System.Reflection.AssemblyMetadata(")
-                .Append(SymbolDisplay.FormatLiteral(OptionBindingNames.GeneratedBinderKey, true)).Append(", ")
+                .Append(SymbolDisplay.FormatLiteral(OptionBindingMetadata.GeneratedBinderKey, true)).Append(", ")
                 .Append(SymbolDisplay.FormatLiteral(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), true)).Append(")]\n");
         }
     }

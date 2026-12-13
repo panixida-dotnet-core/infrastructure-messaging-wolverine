@@ -20,6 +20,7 @@
   </Folder>
   <Folder Name="/src/Generators/">
     <Project Path="src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.csproj" />
+    <Project Path="src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.csproj" />
     <Project Path="src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.csproj" />
     <Project Path="src/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.csproj" />
   </Folder>
@@ -30,6 +31,7 @@
   </Folder>
   <Folder Name="/tests/Generators/">
     <Project Path="tests/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests.csproj" />
+    <Project Path="tests/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.csproj" />
     <Project Path="tests/Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.UnitTests/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.UnitTests.csproj" />
   </Folder>
 </Solution>

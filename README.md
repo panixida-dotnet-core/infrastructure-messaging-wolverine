@@ -294,6 +294,7 @@ Requirements and limits:
 
 - Keep analyzer assets enabled. These registrations need no additional attributes, setup or `EnableConfigurationBindingGenerator` flag.
   Applications may enable Microsoft's generator for other configuration binding calls; both generators can coexist.
+- A nested options class must be accessible to the generated binder. For an explicitly `private` class, the IDE can offer to make it `internal` for `PWOLVERINE101` when the binder can be generated safely. Fix All supports document, project and solution scopes.
 - Declare concrete model types. `object`, `dynamic`, abstract models and user-defined model interfaces produce `PWOLVERINE101`, including inside collections.
   Standard collection interfaces and `IConfigurationSection` are supported; custom interfaces extending collections also produce `PWOLVERINE101`. Runtime subtypes and configured abstract framework members (such as `CultureInfo.Calendar`) throw `NotSupportedException`.
 - Generic models whose recursive members keep expanding their type arguments produce `PWOLVERINE101`.
@@ -486,8 +487,8 @@ Quality Gate succeeds.
 
 ## Project Structure
 
-The NuGet package supplies the Roslyn source generators, analyzer and their shared
-library under `analyzers/dotnet/cs`. They run during compilation. Wolverine's
+The NuGet package supplies the Roslyn source generators, analyzer, IDE code fix and
+their shared library under `analyzers/dotnet/cs`. Wolverine's
 `dotnet run -- codegen write` command runs separately in the application host.
 
 ```text
@@ -495,12 +496,14 @@ library under `analyzers/dotnet/cs`. They run during compilation. Wolverine's
 ├── src/
 │   ├── Generators/
 │   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes/
 │   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/
 │   │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/
 │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine/
 ├── tests/
 │   ├── Generators/
 │   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests/
 │   │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.UnitTests/
 │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests/
 │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Tests.SecondModule/

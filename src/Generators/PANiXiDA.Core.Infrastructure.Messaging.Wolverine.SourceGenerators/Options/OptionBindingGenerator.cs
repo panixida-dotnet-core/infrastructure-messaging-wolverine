@@ -1,6 +1,9 @@
+using System.Collections.Immutable;
+
 using Microsoft.CodeAnalysis;
 
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared;
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Options;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Symbols;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
@@ -11,12 +14,10 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 [Generator(LanguageNames.CSharp)]
 public sealed class OptionBindingGenerator : IIncrementalGenerator
 {
-    private const string UnsupportedOptionId = "PWOLVERINE101";
     private const string UnsupportedOptionTitle = "Options cannot be bound by the source generator";
     private const string UnsupportedOptionMessage = "Options '{0}' cannot be bound without reflection: {1}";
     private const string InaccessibleType = "the type must be accessible to generated code";
     private const string KeyNameAttribute = "Microsoft.Extensions.Configuration.ConfigurationKeyNameAttribute";
-    private const string AssemblyMetadataAttribute = "System.Reflection.AssemblyMetadataAttribute";
 
     private const string HintName = "OptionBindings.g.cs";
     private const string OptionsNamespace = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options.";
@@ -24,7 +25,7 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
     private static readonly string[] OptionTypeNames = ["KafkaBrokerOption", "KafkaProducerOption", "KafkaConsumerOption", "RecurringCommandOption"];
 
     private static readonly DiagnosticDescriptor UnsupportedOption = new(
-        UnsupportedOptionId,
+        WolverineConventions.UnsupportedOptionId,
         UnsupportedOptionTitle,
         UnsupportedOptionMessage,
         WolverineConventions.DiagnosticCategory,
@@ -48,13 +49,13 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
             .Select(name => compilation.GetTypeByMetadataName(OptionsNamespace + name))
             .Where(type => type is not null).ToArray();
         var keyNameAttribute = compilation.GetTypeByMetadataName(KeyNameAttribute);
-        var metadataAttribute = compilation.GetTypeByMetadataName(AssemblyMetadataAttribute);
+        var metadataAttribute = compilation.GetTypeByMetadataName(OptionBindingMetadata.AssemblyMetadataAttribute);
         var templates = new GenericOptionTemplates(compilation, metadataAttribute, type => IsOption(type, optionTypes));
         var discovery = new OptionTypeDiscovery(compilation, templates, collectTemplates: false, context.CancellationToken);
         var initialization = new OptionBindingInitialization();
         var optionIndex = 0;
         var candidates = GetCandidates(compilation, discovery.Discover())
-            .Where(type => IsOption(type, optionTypes) && !HasGeneratedBinder(type, metadataAttribute))
+            .Where(type => IsOption(type, optionTypes) && !OptionBindingMetadata.HasGeneratedBinder(type, metadataAttribute))
             .Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
             .OrderBy(type => type.ToDisplayString(), StringComparer.Ordinal).ToArray();
         foreach (var type in candidates)
@@ -64,8 +65,10 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
             {
                 if (SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
                 {
+                    var properties = ImmutableDictionary<string, string?>.Empty.Add(
+                        WolverineConventions.InaccessibleOptionProperty, type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
                     context.ReportDiagnostic(Diagnostic.Create(UnsupportedOption, type.Locations.FirstOrDefault(),
-                        type.Name, InaccessibleType));
+                        properties, type.Name, InaccessibleType));
                 }
 
                 continue;
@@ -90,15 +93,6 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
         }
 
         context.AddSource(HintName, initialization.Build());
-    }
-
-    private static bool HasGeneratedBinder(INamedTypeSymbol type, INamedTypeSymbol? metadataAttribute)
-    {
-        return type.ContainingAssembly.GetAttributes().Any(attribute =>
-            SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, metadataAttribute) &&
-            attribute.ConstructorArguments.Length == 2 &&
-            attribute.ConstructorArguments[0].Value as string == OptionBindingNames.GeneratedBinderKey &&
-            attribute.ConstructorArguments[1].Value as string == type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
     }
 
     private static IEnumerable<INamedTypeSymbol> GetCandidates(Compilation compilation, IEnumerable<INamedTypeSymbol> discovered)

@@ -47,11 +47,15 @@
     <ItemGroup>
         <ProjectReference Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+        <ProjectReference Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.csproj"
+                          ReferenceOutputAssembly="false" PrivateAssets="all" />
         <ProjectReference Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
         <ProjectReference Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
         <None Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+        <None Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.dll"
               Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
         <None Include="../Generators/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/bin/$(Configuration)/netstandard2.0/PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.dll"
               Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
