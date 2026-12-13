@@ -53,7 +53,7 @@ public sealed class RecurringCommandConventionTests
 
         new WolverineScheduleConfiguration(options, configuration).AddRecurringCommand<TestRecurringCommand>();
 
-        options.Durability.EnableRecurringMessages.ShouldBeFalse();
+        options.Schedules.ShouldBeEmpty();
     }
 
     [Fact(DisplayName = "Conventional schedules report missing command configuration")]
@@ -82,7 +82,7 @@ public sealed class RecurringCommandConventionTests
         exception.OptionsName.ShouldBe("Messaging:Schedules:TestRecurringCommand");
         exception.Failures.Count().ShouldBe(3);
         exception.Failures.ShouldAllBe(failure => failure.StartsWith("Messaging:Schedules:TestRecurringCommand:", StringComparison.Ordinal));
-        options.Durability.EnableRecurringMessages.ShouldBeFalse();
+        options.Schedules.ShouldBeEmpty();
     }
 
     private static ConfigurationManager CreateConfiguration<TCommand>(string parentSection)

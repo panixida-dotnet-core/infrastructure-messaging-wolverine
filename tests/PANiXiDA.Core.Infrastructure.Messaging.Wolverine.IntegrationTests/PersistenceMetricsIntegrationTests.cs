@@ -8,6 +8,7 @@ using Npgsql;
 
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests.Database;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests.Fixtures;
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests.Messaging.Commands;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests.Wolverine;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Telemetry;
 
@@ -107,27 +108,33 @@ public sealed class PersistenceMetricsIntegrationTests(PostgreSqlContainerFixtur
     public async Task ReaderShouldReportRegisteredRecurringSchedules()
     {
         var token = TestContext.Current.CancellationToken;
+        const string cron = "0 * * * *";
+        string[] registered = ["active", "paused", "pending", "future"];
         await using var app = await fixture.CreateApplicationAsync(configureWolverine: options =>
         {
-            options.Durability.Mode = DurabilityMode.MediatorOnly;
-            options.Durability.EnableRecurringMessages = true;
+            options.Durability.Workloads = NodeWorkloads.None;
+            foreach (var name in registered)
+            {
+                options.Schedules.ScheduleRecurring(name, cron, _ => new CreateIntegrationRecordAndPublishEventCommand());
+            }
         });
         var store = app.Host.Services.GetRequiredService<IWolverineRuntime>().Storage;
+        store.RecurringMessages.Enabled.ShouldBeTrue();
         var now = DateTimeOffset.UtcNow;
-        foreach (var name in new[] { "active", "paused", "pending", "future", "removed" })
+        foreach (var name in registered.Append("removed"))
         {
             await store.RecurringMessages.RecordPublishedAsync(new RecurringMessageRecord
             {
                 Name = name,
-                CronExpression = "0 * * * *",
+                CronExpression = cron,
                 NextOccurrence = name == "pending" ? null : name == "future" ? now.AddHours(1) : now.AddMinutes(-10),
                 LastUpdated = now
             }, token);
         }
 
         await store.RecurringMessages.PauseAsync("paused", now, token);
-        var snapshot = await PostgresqlPersistenceMetricsReader.ReadAsync((MessageDatabase<NpgsqlConnection>)store,
-            new HashSet<string>(["active", "paused", "pending", "future"], StringComparer.Ordinal), token);
+        var reader = app.Host.Services.GetRequiredService<IPersistenceMetricsReader>();
+        var snapshot = await reader.ReadAsync(token);
 
         snapshot.Schedules.Count.ShouldBe(4);
         snapshot.Schedules.Single(item => item.Name == "active").OverdueSeconds.ShouldNotBeNull().ShouldBeInRange(600, 610);

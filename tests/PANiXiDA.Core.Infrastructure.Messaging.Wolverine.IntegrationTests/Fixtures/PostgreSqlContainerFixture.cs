@@ -8,6 +8,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
+using Npgsql;
+
 using PANiXiDA.Core.Application.Authentication.Abstractions;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Configurations;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.DependencyInjection;
@@ -28,6 +30,7 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
 {
     private PostgreSqlContainer? container;
     private bool isStarted;
+    private string? databaseConnectionString;
 
     public ValueTask InitializeAsync()
     {
@@ -64,13 +67,13 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
             isStarted = true;
         }
 
-        var connectionString = container.GetConnectionString();
-        var journal = new IntegrationTestJournal();
-
-        if (resetDatabase)
+        if (resetDatabase || databaseConnectionString is null)
         {
-            await ResetDatabaseAsync(connectionString, useModuleRouting);
+            databaseConnectionString = await CreateDatabaseAsync(container.GetConnectionString(), useModuleRouting);
         }
+
+        var connectionString = databaseConnectionString;
+        var journal = new IntegrationTestJournal();
 
         void ConfigureDbContext(DbContextOptionsBuilder options)
         {
@@ -207,21 +210,29 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
             connectionString);
     }
 
-    private static async Task ResetDatabaseAsync(
-        string connectionString,
-        bool includeSecondModule)
+    private static async Task<string> CreateDatabaseAsync(string adminConnectionString, bool includeSecondModule)
     {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var databaseName = $"integration_{Guid.NewGuid():N}";
+        await using var admin = new NpgsqlConnection(adminConnectionString);
+        await admin.OpenAsync(cancellationToken);
+        await using var create = new NpgsqlCommand($"CREATE DATABASE {databaseName}", admin);
+        await create.ExecuteNonQueryAsync(cancellationToken);
+
+        var connectionString = new NpgsqlConnectionStringBuilder(adminConnectionString)
+        {
+            Database = databaseName
+        }.ConnectionString;
         var options = new DbContextOptionsBuilder<IntegrationDbContext>()
             .UseNpgsql(connectionString)
             .Options;
 
         await using var dbContext = new IntegrationDbContext(options);
-        await dbContext.Database.EnsureDeletedAsync();
-        await dbContext.Database.EnsureCreatedAsync();
+        await dbContext.GetService<IRelationalDatabaseCreator>().CreateTablesAsync(cancellationToken);
 
         if (!includeSecondModule)
         {
-            return;
+            return connectionString;
         }
 
         var secondModuleOptions =
@@ -234,6 +245,7 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
         var databaseCreator = secondModuleDbContext
             .GetService<IRelationalDatabaseCreator>();
 
-        await databaseCreator.CreateTablesAsync();
+        await databaseCreator.CreateTablesAsync(cancellationToken);
+        return connectionString;
     }
 }

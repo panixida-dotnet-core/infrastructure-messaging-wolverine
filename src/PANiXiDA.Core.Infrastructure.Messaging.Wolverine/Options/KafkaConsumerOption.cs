@@ -28,8 +28,8 @@ public class KafkaConsumerOption
     public AutoOffsetReset? AutoOffsetReset { get; set; }
 
     /// <summary>
-    /// Gets or sets the consumer group protocol. Consumer enables KIP-848 and requires Kafka 4.0 or later.
-    /// A null value leaves the protocol unspecified and preserves existing consumer configuration behavior.
+    /// Gets or sets the consumer group protocol. Wolverine 7 requires Kafka 4.0 or later.
+    /// Omit this setting or specify Consumer for KIP-848. Classic is unsupported.
     /// </summary>
     public GroupProtocol? GroupProtocol { get; set; }
 }

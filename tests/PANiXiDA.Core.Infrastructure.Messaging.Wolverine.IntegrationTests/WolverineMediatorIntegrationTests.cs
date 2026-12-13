@@ -418,7 +418,7 @@ public sealed class WolverineMediatorIntegrationTests(PostgreSqlContainerFixture
         var id = Guid.NewGuid();
         var options = app.Host.Services.GetRequiredService<WolverineOptions>();
 
-        options.MultipleHandlerBehavior.ShouldBe(MultipleHandlerBehavior.Separated);
+        options.CodeGeneration.TypeLoadMode.ShouldBe(JasperFx.CodeGeneration.TypeLoadMode.Auto);
         options.Durability.MessageIdentity.ShouldBe(MessageIdentity.IdAndDestination);
         options.ServiceLocationPolicy.ShouldBe(
             JasperFx.CodeGeneration.Model.ServiceLocationPolicy.AlwaysAllowed);
@@ -743,11 +743,9 @@ public sealed class WolverineMediatorIntegrationTests(PostgreSqlContainerFixture
             "unitOfWork.rollback");
     }
 
-    [Theory(DisplayName = "Kafka broker receives event after outbox flush with default, Classic or Consumer group protocol")]
+    [Theory(DisplayName = "Kafka broker receives event after outbox flush with default or explicit KIP-848")]
     [InlineData(false, null)]
     [InlineData(true, null)]
-    [InlineData(false, "Classic")]
-    [InlineData(true, "Classic")]
     [InlineData(false, "Consumer")]
     [InlineData(true, "Consumer")]
     public async Task KafkaBrokerShouldReceiveEventAfterOutboxFlushAndHandleItOnce(bool useConventions, string? groupProtocol)
@@ -811,7 +809,7 @@ public sealed class WolverineMediatorIntegrationTests(PostgreSqlContainerFixture
         }).Build();
         var groups = await admin.DescribeConsumerGroupsAsync([consumerGroupId]);
         var group = groups.ConsumerGroupDescriptions.ShouldHaveSingleItem();
-        group.GroupType.ShouldBe(groupProtocol == "Consumer" ? ConsumerGroupType.Consumer : ConsumerGroupType.Classic);
+        group.GroupType.ShouldBe(ConsumerGroupType.Consumer);
     }
 
     private static async Task PublishThroughOutboxAsync<TEvent>(
