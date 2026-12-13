@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Symbols;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
@@ -10,11 +11,10 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 [Generator(LanguageNames.CSharp)]
 public sealed class OptionBindingGenerator : IIncrementalGenerator
 {
-    private const string DiagnosticId = "PANWOLVSG002";
-    private const string DiagnosticTitle = "Options cannot be bound by the source generator";
-    private const string DiagnosticMessage = "Options '{0}' cannot be bound without reflection: {1}";
+    private const string UnsupportedOptionId = "PWOLVERINE101";
+    private const string UnsupportedOptionTitle = "Options cannot be bound by the source generator";
+    private const string UnsupportedOptionMessage = "Options '{0}' cannot be bound without reflection: {1}";
     private const string InaccessibleType = "the type must be accessible to generated code";
-    private const string Category = "OptionBinding";
     private const string KeyNameAttribute = "Microsoft.Extensions.Configuration.ConfigurationKeyNameAttribute";
     private const string AssemblyMetadataAttribute = "System.Reflection.AssemblyMetadataAttribute";
 
@@ -24,8 +24,12 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
     private static readonly string[] OptionTypeNames = ["KafkaBrokerOption", "KafkaProducerOption", "KafkaConsumerOption", "RecurringCommandOption"];
 
     private static readonly DiagnosticDescriptor UnsupportedOption = new(
-        DiagnosticId, DiagnosticTitle, DiagnosticMessage, Category,
-        DiagnosticSeverity.Error, isEnabledByDefault: true);
+        UnsupportedOptionId,
+        UnsupportedOptionTitle,
+        UnsupportedOptionMessage,
+        WolverineConventions.DiagnosticCategory,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)

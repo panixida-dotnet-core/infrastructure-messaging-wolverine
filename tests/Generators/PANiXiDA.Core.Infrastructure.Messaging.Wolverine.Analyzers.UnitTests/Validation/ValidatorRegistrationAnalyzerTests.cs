@@ -9,7 +9,7 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests.V
 
 public sealed class ValidatorRegistrationAnalyzerTests
 {
-    private const string MissingRegistrationId = "PANWOLVSG001";
+    private const string MissingRegistrationId = "PWOLVERINE001";
     private const string PeerValidatorSource = "public sealed class PeerValidator : FluentValidation.AbstractValidator<string>;";
 
     [Theory(DisplayName = "Only unregistered concrete validators emitted by peer generators produce a diagnostic")]
@@ -35,6 +35,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
         var diagnostics = await output.WithAnalyzers([new ValidatorRegistrationAnalyzer()])
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [MissingRegistrationId] : []);
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == "PWolverine");
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 

@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Symbols;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Validation;
 
@@ -16,20 +17,19 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.Validation;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ValidatorRegistrationAnalyzer : DiagnosticAnalyzer
 {
-    private const string DiagnosticId = "PANWOLVSG001";
-    private const string DiagnosticTitle = "Generated validator requires a referenced project";
-    private const string DiagnosticMessage = "Validator '{0}' was added after validator discovery; " +
+    private const string MissingRegistrationId = "PWOLVERINE001";
+    private const string MissingRegistrationTitle = "Generated validator requires a referenced project";
+    private const string MissingRegistrationMessage = "Validator '{0}' was added after validator discovery; " +
         "generate it in a referenced project so the host can register it";
-    private const string Category = "ValidatorRegistration";
 
     private const int AssemblyNameArgument = 1;
     private const int ValidatorNameArgument = 2;
 
     private static readonly DiagnosticDescriptor MissingRegistration = new(
-        DiagnosticId,
-        DiagnosticTitle,
-        DiagnosticMessage,
-        Category,
+        MissingRegistrationId,
+        MissingRegistrationTitle,
+        MissingRegistrationMessage,
+        WolverineConventions.DiagnosticCategory,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         customTags: WellKnownDiagnosticTags.CompilationEnd);

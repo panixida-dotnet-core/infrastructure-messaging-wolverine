@@ -8,7 +8,7 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class OptionBindingGeneratorTests
 {
-    internal const string UnsupportedOptionId = "PANWOLVSG002";
+    internal const string UnsupportedOptionId = "PWOLVERINE101";
     private const string BinderKey = "PANiXiDA.Wolverine.GeneratedOptionBinder";
     private const string ComplexOptionsName = "global::PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests.Configurations.ComplexOptionBindingTests.ComplexOptions";
 
@@ -213,7 +213,10 @@ public sealed class OptionBindingGeneratorTests
     {
         var (_, diagnostics) = Generate(CreateCompilation(source));
 
-        diagnostics.ShouldContain(diagnostic => diagnostic.Id == UnsupportedOptionId);
+        var diagnostic = diagnostics.ShouldHaveSingleItem();
+        diagnostic.Id.ShouldBe(UnsupportedOptionId);
+        diagnostic.Descriptor.Category.ShouldBe("PWolverine");
+        diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
     }
 
     [Fact(DisplayName = "Option generator skips compilations without the runtime registry")]
