@@ -1,0 +1,107 @@
+using System.Text;
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
+
+internal sealed class OptionBindingInitialization
+{
+    private readonly StringBuilder metadata = new();
+    private readonly StringBuilder methods = new();
+    private readonly StringBuilder source = new($$"""
+        #nullable disable
+        #pragma warning disable CA2255, CS0618
+
+        {{GeneratedSource.Attribute}}
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        file sealed class GeneratedWolverineOptionBindingsAttribute(global::System.Type optionType)
+            : global::PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generation.OptionBindingInitializerAttribute(optionType)
+        {
+            public override void RegisterBindings() => GeneratedWolverineOptionBindings.Initialize();
+        }
+
+        {{GeneratedSource.Attribute}}
+        [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+        file static class GeneratedWolverineOptionBindings
+        {
+            [global::System.Runtime.CompilerServices.ModuleInitializer]
+            internal static void Initialize()
+            {
+
+        """);
+
+    internal void Add(INamedTypeSymbol type, string method, string bindingSource, bool declaredHere)
+    {
+        source.Append("        ").Append(OptionBindingNames.QualifiedRegistry).Append(".Register<")
+            .Append(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
+            .Append(">(static section => ").Append(method)
+            .Append("(section, default), typeof(GeneratedWolverineOptionBindings).Assembly);\n");
+        methods.Append(bindingSource);
+        metadata.Append("[assembly: GeneratedWolverineOptionBindingsAttribute(typeof(")
+            .Append(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).Append("))]\n");
+        if (declaredHere)
+        {
+            metadata.Append("[assembly: global::System.Reflection.AssemblyMetadata(")
+                .Append(SymbolDisplay.FormatLiteral(OptionBindingNames.GeneratedBinderKey, true)).Append(", ")
+                .Append(SymbolDisplay.FormatLiteral(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), true)).Append(")]\n");
+        }
+    }
+
+    internal void AddTemplates(GenericOptionTemplates templates, CancellationToken token)
+        => templates.AppendExports(metadata, token);
+
+    internal string Build()
+    {
+        source.Append("    }\n").Append($$"""
+                private static bool IsNullValue(global::Microsoft.Extensions.Configuration.IConfigurationSection section)
+                    => global::System.String.IsNullOrEmpty(section.Value) &&
+                        (section is global::Microsoft.Extensions.Configuration.ConfigurationSection concrete
+                            ? concrete.TryGetValue(null, out _)
+                            : section.Value is not null);
+
+                private sealed class UnsupportedRuntimeTypeException(global::System.Type type, global::System.Type declaredType, string path)
+                    : global::System.NotSupportedException($"Runtime configuration type '{type}' at '{path}' differs from the declared model type '{declaredType}'. Declare the concrete configuration model type.") { }
+
+                private static object ConvertValue<T>(global::Microsoft.Extensions.Configuration.IConfigurationSection section, global::System.ComponentModel.TypeConverter converter)
+                {
+                    object result = null;
+                    {{OptionBindingNames.QualifiedRegistry}}.Parse<T>(section, value =>
+                    {
+                        result = converter.ConvertFromInvariantString(value);
+                        return default;
+                    });
+                    return result;
+                }
+
+                private static T CastAssignedValue<T>(object value, global::System.Type targetType)
+                {
+                    try
+                    {
+                        return (T)value;
+                    }
+                    catch (global::System.InvalidCastException)
+                    {
+                        throw new global::System.ArgumentException($"Object of type '{value.GetType()}' cannot be converted to type '{targetType}'.");
+                    }
+                }
+
+                private static T[] MergeConstructorSeed<T>(string seed, global::System.Collections.Generic.IEnumerable<T> values)
+                {
+                    var items = new global::System.Collections.Generic.List<object>();
+                    foreach (var character in seed) items.Add(character);
+                    foreach (var value in values) items.Add(value);
+                    return CopyToArray<T>(items);
+                }
+
+                private static T[] CopyToArray<T>(global::System.Collections.Generic.List<object> items)
+                {
+                    var merged = new T[items.Count];
+                    ((global::System.Collections.IList)items).CopyTo(merged, 0);
+                    return merged;
+                }
+
+            """).Append(methods).Append("}\n");
+        return metadata.Append(source).ToString();
+    }
+}

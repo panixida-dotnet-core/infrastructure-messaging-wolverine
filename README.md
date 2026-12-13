@@ -484,6 +484,37 @@ Every pull request and push to `main` runs formatting, tests, and mandatory
 SonarQube analysis. Publishing from `main` starts only after the SonarQube
 Quality Gate succeeds.
 
+## Project Structure
+
+The NuGet package supplies the Roslyn source generators, analyzer and their shared
+library under `analyzers/dotnet/cs`. They run during compilation. Wolverine's
+`dotnet run -- codegen write` command runs separately in the application host.
+
+```text
+.
+├── src/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared/
+│   │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators/
+│   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine/
+├── tests/
+│   ├── Generators/
+│   │   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests/
+│   │   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.UnitTests/
+│   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.IntegrationTests/
+│   ├── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Tests.SecondModule/
+│   └── PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests/
+├── Directory.Build.props
+├── Directory.Build.targets
+├── Directory.Packages.props
+├── global.json
+├── version.json
+├── icon.png
+├── LICENSE
+└── README.md
+```
+
 ## License
 
 This project is licensed under the Apache-2.0 license.
