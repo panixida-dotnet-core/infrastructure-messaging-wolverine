@@ -46,7 +46,7 @@ Reference the package with its analyzer assets enabled:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine" Version="5.1.*" />
+  <PackageReference Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine" Version="6.0.*" />
 </ItemGroup>
 ```
 
