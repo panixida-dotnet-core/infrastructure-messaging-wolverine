@@ -1,3 +1,5 @@
+using System.Globalization;
+
 using Dekaf.Consumer;
 using Dekaf.Producer;
 
@@ -276,22 +278,27 @@ public sealed class WolverineKafkaConfigurationTests
         Should.NotThrow(act);
     }
 
-    [Theory(DisplayName = "Kafka consumers preserve group IDs and offset settings with default and explicit KIP-848")]
-    [InlineData(false, null, null)]
-    [InlineData(true, null, null)]
-    [InlineData(false, "Consumer", null)]
-    [InlineData(true, "Consumer", null)]
-    [InlineData(false, "Consumer", "external")]
-    [InlineData(true, "Consumer", "external")]
-    public void ConsumerRegistrationShouldPreserveConsumerSettings(bool useConventions, string? groupProtocol, string? brokerName)
+    [Theory(DisplayName = "Kafka consumers pass Dekaf offset settings to durable listeners")]
+    [InlineData(false, null, "Earliest", null, AutoOffsetReset.Earliest)]
+    [InlineData(true, "external", "Latest", null, AutoOffsetReset.Latest)]
+    [InlineData(false, "external", "None", null, AutoOffsetReset.None)]
+    [InlineData(true, null, "byduration", "01:30:00", AutoOffsetReset.ByDuration)]
+    [InlineData(false, "external", "ByDuration", "00:00:00", AutoOffsetReset.ByDuration)]
+    [InlineData(true, null, null, null, null)]
+    public void ConsumerRegistrationShouldPreserveConsumerSettings(
+        bool useConventions,
+        string? brokerName,
+        string? offsetReset,
+        string? duration,
+        AutoOffsetReset? expected)
     {
         var section = useConventions ? "Messaging:Consumers:TestDomainEvent" : "TestConsumerOption";
         var configuration = CreateConfiguration(
             ($"{section}:TopicName", "test-events"),
             ($"{section}:BrokerName", brokerName),
             ($"{section}:ConsumerGroupId", "test-group"),
-            ($"{section}:AutoOffsetReset", "Earliest"),
-            ($"{section}:GroupProtocol", groupProtocol));
+            ($"{section}:AutoOffsetReset", offsetReset),
+            ($"{section}:AutoOffsetResetDuration", duration));
         var kafka = new WolverineKafkaConfiguration(new WolverineOptions(), configuration);
 
         var listener = useConventions
@@ -303,18 +310,17 @@ public sealed class WolverineKafkaConfigurationTests
         topic.Mode.ShouldBe(EndpointMode.Durable);
         var consumerConfig = topic.ConsumerConfig.ShouldNotBeNull();
         consumerConfig.GroupId.ShouldBe("test-group");
-        consumerConfig.AutoOffsetReset.ShouldBe(AutoOffsetReset.Earliest);
+        consumerConfig.AutoOffsetReset.ShouldBe(expected);
+        consumerConfig.AutoOffsetResetDuration.ShouldBe(duration is null ? null : TimeSpan.Parse(duration, CultureInfo.InvariantCulture));
     }
 
-    [Theory(DisplayName = "Explicit KIP-848 alone leaves broker defaults intact")]
+    [Theory(DisplayName = "Kafka consumers without overrides inherit broker defaults")]
     [InlineData(false)]
     [InlineData(true)]
-    public void ConsumerProtocolAloneShouldKeepBrokerDefaults(bool useConventions)
+    public void ConsumerRegistrationShouldKeepBrokerDefaults(bool useConventions)
     {
         var section = useConventions ? "Messaging:Consumers:TestDomainEvent" : "TestConsumerOption";
-        var configuration = CreateConfiguration(
-            ($"{section}:TopicName", "test-events"),
-            ($"{section}:GroupProtocol", "Consumer"));
+        var configuration = CreateConfiguration(($"{section}:TopicName", "test-events"));
         var kafka = new WolverineKafkaConfiguration(new WolverineOptions(), configuration);
 
         var listener = useConventions
@@ -326,44 +332,59 @@ public sealed class WolverineKafkaConfigurationTests
         topic.ConsumerConfig.ShouldBeNull();
     }
 
-    [Theory(DisplayName = "Kafka consumers reject unsupported group protocols before creating a listener")]
-    [InlineData(false, "Classic")]
-    [InlineData(true, "Classic")]
-    [InlineData(false, "99")]
-    public void ConsumerRegistrationShouldRejectUnsupportedProtocol(bool useConventions, string protocol)
+    [Fact(DisplayName = "Kafka consumers keep typed offset defaults when the configuration omits the policy")]
+    public void ConsumerRegistrationShouldPreserveTypedOffsetDefault()
+    {
+        var configuration = CreateConfiguration(("DerivedConsumerOption:TopicName", "test-events"));
+        var kafka = new WolverineKafkaConfiguration(new WolverineOptions(), configuration);
+
+        var listener = kafka.AddKafkaConsumer<OptionBindingTests.DerivedConsumerOption, TestDomainEvent>();
+        ((IDelayedEndpointConfiguration)listener).Apply();
+
+        var topic = listener.Endpoint.ShouldBeOfType<KafkaTopic>();
+        topic.ConsumerConfig.ShouldNotBeNull().AutoOffsetReset.ShouldBe(AutoOffsetReset.Latest);
+    }
+
+    [Theory(DisplayName = "Kafka consumers reject missing, negative and misplaced offset durations")]
+    [InlineData(true, "ByDuration", null)]
+    [InlineData(false, "ByDuration", "-00:00:01")]
+    [InlineData(true, "ByDuration", "10675199.02:48:05.4775807")]
+    [InlineData(false, "Earliest", "00:01:00")]
+    [InlineData(true, null, "00:01:00")]
+    public void ConsumerRegistrationShouldRejectInvalidDuration(bool useConventions, string? offsetReset, string? duration)
     {
         var section = useConventions ? "Messaging:Consumers:TestDomainEvent" : "TestConsumerOption";
         var configuration = CreateConfiguration(
             ($"{section}:TopicName", "test-events"),
-            ($"{section}:GroupProtocol", protocol));
+            ($"{section}:AutoOffsetReset", offsetReset),
+            ($"{section}:AutoOffsetResetDuration", duration));
         var kafka = new WolverineKafkaConfiguration(new WolverineOptions(), configuration);
 
-        var error = Should.Throw<NotSupportedException>(() => useConventions
+        var error = Should.Throw<ArgumentException>(() => useConventions
             ? kafka.AddConsumer<TestDomainEvent>()
             : kafka.AddKafkaConsumer<TestConsumerOption, TestDomainEvent>());
 
-        error.Message.ShouldContain(protocol);
-        error.Message.ShouldContain("KIP-848");
+        error.ParamName.ShouldBe("option");
+        error.Message.ShouldContain(nameof(TestConsumerOption.AutoOffsetResetDuration));
+        error.Message.ShouldContain(nameof(AutoOffsetReset.ByDuration));
     }
 
-    [Theory(DisplayName = "Kafka consumer offset rules map by meaning to Dekaf")]
-    [InlineData("Earliest", AutoOffsetReset.Earliest)]
-    [InlineData("Latest", AutoOffsetReset.Latest)]
-    [InlineData("Error", AutoOffsetReset.None)]
-    [InlineData(null, null)]
-    public void ConsumerRegistrationShouldTranslateOffsetReset(string? value, AutoOffsetReset? expected)
+    [Theory(DisplayName = "Kafka consumer configuration rejects ambiguous numeric offset policies")]
+    [InlineData("0")]
+    [InlineData("1")]
+    [InlineData("2")]
+    [InlineData("3")]
+    [InlineData("Earliest, Latest")]
+    public void ConsumerRegistrationShouldRequireNamedOffsetReset(string value)
     {
         var configuration = CreateConfiguration(
             ("TestConsumerOption:TopicName", "test-events"),
-            ("TestConsumerOption:ConsumerGroupId", "test-group"),
             ("TestConsumerOption:AutoOffsetReset", value));
         var kafka = new WolverineKafkaConfiguration(new WolverineOptions(), configuration);
 
-        var listener = kafka.AddKafkaConsumer<TestConsumerOption, TestDomainEvent>();
-        ((IDelayedEndpointConfiguration)listener).Apply();
+        var error = Should.Throw<InvalidOperationException>(() => kafka.AddKafkaConsumer<TestConsumerOption, TestDomainEvent>());
 
-        var topic = listener.Endpoint.ShouldBeOfType<KafkaTopic>();
-        topic.ConsumerConfig.ShouldNotBeNull().AutoOffsetReset.ShouldBe(expected);
+        error.Message.ShouldContain("TestConsumerOption:AutoOffsetReset");
     }
 
     [Fact(DisplayName = "Kafka consumers reject undefined numeric offset rules")]
@@ -377,19 +398,19 @@ public sealed class WolverineKafkaConfigurationTests
         var error = Should.Throw<ArgumentOutOfRangeException>(() => kafka.AddKafkaConsumer<TestConsumerOption, TestDomainEvent>());
 
         error.ParamName.ShouldBe("option");
-        error.ActualValue.ShouldBe((Confluent.Kafka.AutoOffsetReset)99);
+        error.ActualValue.ShouldBe((AutoOffsetReset)99);
         error.Message.ShouldContain(nameof(TestConsumerOption.AutoOffsetReset));
     }
 
-    [Theory(DisplayName = "Kafka consumers reject an invalid group protocol during configuration binding")]
+    [Theory(DisplayName = "Kafka consumers reject the retired Error offset policy during configuration binding")]
     [InlineData(false)]
     [InlineData(true)]
-    public void ConsumerRegistrationShouldRejectInvalidGroupProtocol(bool useConventions)
+    public void ConsumerRegistrationShouldRejectLegacyOffsetReset(bool useConventions)
     {
         var section = useConventions ? "Messaging:Consumers:TestDomainEvent" : "TestConsumerOption";
         var configuration = CreateConfiguration(
             ($"{section}:TopicName", "test-events"),
-            ($"{section}:GroupProtocol", "Invalid"));
+            ($"{section}:AutoOffsetReset", "Error"));
         var kafka = new WolverineKafkaConfiguration(new WolverineOptions(), configuration);
 
         void act()
@@ -405,7 +426,7 @@ public sealed class WolverineKafkaConfigurationTests
         }
 
         var error = Should.Throw<InvalidOperationException>(act);
-        error.Message.ShouldContain($"{section}:GroupProtocol");
+        error.Message.ShouldContain($"{section}:AutoOffsetReset");
     }
 
     private static ConfigurationManager CreateConfiguration(params (string Key, string? Value)[] values)

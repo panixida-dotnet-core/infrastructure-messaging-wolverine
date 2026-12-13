@@ -1,4 +1,4 @@
-using Confluent.Kafka;
+using Dekaf.Consumer;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options;
 
@@ -23,13 +23,14 @@ public class KafkaConsumerOption
     public string? ConsumerGroupId { get; set; }
 
     /// <summary>
-    /// Gets or sets the offset reset rule for a new Kafka consumer group.
+    /// Gets or sets where to start when the group has no usable committed offset.
+    /// A null value inherits the broker configuration.
     /// </summary>
     public AutoOffsetReset? AutoOffsetReset { get; set; }
 
     /// <summary>
-    /// Gets or sets the consumer group protocol. Wolverine 7 requires Kafka 4.0 or later.
-    /// Omit this setting or specify Consumer for KIP-848. Classic is unsupported.
+    /// Gets or sets how far back to read from the current UTC time.
+    /// Required only for <see cref="Dekaf.Consumer.AutoOffsetReset.ByDuration"/>.
     /// </summary>
-    public GroupProtocol? GroupProtocol { get; set; }
+    public TimeSpan? AutoOffsetResetDuration { get; set; }
 }

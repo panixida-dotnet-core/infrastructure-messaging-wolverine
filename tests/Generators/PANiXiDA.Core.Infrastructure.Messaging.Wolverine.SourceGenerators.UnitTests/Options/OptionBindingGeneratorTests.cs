@@ -44,7 +44,8 @@ public sealed class OptionBindingGeneratorTests
         source.ShouldContain("new global::Settings()");
         source.ShouldContain("children.TryGetValue(\"retry-count\"");
         source.ShouldContain("option.@RetryCount =");
-        source.ShouldContain("KafkaConsumerOption)option).@GroupProtocol =");
+        source.ShouldContain("KafkaConsumerOption)option).@AutoOffsetReset =");
+        source.ShouldContain("KafkaConsumerOption)option).@AutoOffsetResetDuration =");
         source.ShouldNotContain("ConfigurationBinder");
         source.ShouldNotContain("Activator");
     }

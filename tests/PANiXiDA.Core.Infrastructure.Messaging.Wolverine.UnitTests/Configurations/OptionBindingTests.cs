@@ -1,4 +1,4 @@
-using Confluent.Kafka;
+using Dekaf.Consumer;
 
 using Microsoft.Extensions.Configuration;
 
@@ -15,8 +15,8 @@ public sealed class OptionBindingTests
         var configuration = new ConfigurationManager
         {
             ["Consumer:topicname"] = "events",
-            ["Consumer:AutoOffsetReset"] = "earliest",
-            ["Consumer:GroupProtocol"] = "consumer",
+            ["Consumer:AutoOffsetReset"] = "byduration",
+            ["Consumer:AutoOffsetResetDuration"] = "01:30:00",
             ["Consumer:retry-count"] = "5",
             ["Consumer:UnknownSetting"] = "ignored",
         };
@@ -26,35 +26,36 @@ public sealed class OptionBindingTests
         option.TopicName.ShouldBe("events");
         option.ConsumerGroupId.ShouldBe("constructor-group");
         option.BrokerName.ShouldBe("constructor-broker");
-        option.AutoOffsetReset.ShouldBe(AutoOffsetReset.Earliest);
-        option.GroupProtocol.ShouldBe(GroupProtocol.Consumer);
+        option.AutoOffsetReset.ShouldBe(AutoOffsetReset.ByDuration);
+        option.AutoOffsetResetDuration.ShouldBe(TimeSpan.FromMinutes(90));
         option.RetryCount.ShouldBe(5);
         option.Timeout.ShouldBe(TimeSpan.FromSeconds(30));
     }
 
-    [Theory(DisplayName = "Generated binders preserve nullable enum and boolean binding behavior")]
+    [Theory(DisplayName = "Generated binders preserve nullable enum binding behavior")]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("Classic")]
-    [InlineData("consumer")]
+    [InlineData("None")]
+    [InlineData("earliest")]
     [InlineData("1")]
     public void BinderShouldMatchReflectionForNullableEnums(string? value)
     {
         var configuration = new ConfigurationManager
         {
             ["Consumer:TopicName"] = "events",
-            ["Consumer:GroupProtocol"] = value,
+            ["Consumer:AutoOffsetReset"] = value,
         };
 
         var generated = OptionBindingRegistry.GetRequired<DerivedConsumerOption>(configuration, "Consumer");
         var original = configuration.GetSection("Consumer").Get<DerivedConsumerOption>()!;
 
-        generated.GroupProtocol.ShouldBe(original.GroupProtocol);
+        generated.AutoOffsetReset.ShouldBe(original.AutoOffsetReset);
         generated.TopicName.ShouldBe(original.TopicName);
     }
 
     [Theory(DisplayName = "Generated binding reports invalid enum and scalar values with their configuration path")]
-    [InlineData("GroupProtocol", "invalid")]
+    [InlineData("AutoOffsetReset", "invalid")]
+    [InlineData("AutoOffsetResetDuration", "invalid")]
     [InlineData("retry-count", "invalid")]
     [InlineData("retry-count", "99999999999999999999")]
     [InlineData("Timeout", "invalid")]
@@ -173,7 +174,7 @@ public sealed class OptionBindingTests
         {
             ConsumerGroupId = "constructor-group";
             BrokerName = "constructor-broker";
-            GroupProtocol = Confluent.Kafka.GroupProtocol.Consumer;
+            AutoOffsetReset = Dekaf.Consumer.AutoOffsetReset.Latest;
         }
 
         [ConfigurationKeyName("retry-count")]

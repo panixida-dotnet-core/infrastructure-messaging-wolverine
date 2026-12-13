@@ -1,4 +1,4 @@
-using Confluent.Kafka;
+using Dekaf.Admin;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -743,12 +743,15 @@ public sealed class WolverineMediatorIntegrationTests(PostgreSqlContainerFixture
             "unitOfWork.rollback");
     }
 
-    [Theory(DisplayName = "Kafka broker receives event after outbox flush with default or explicit KIP-848")]
-    [InlineData(false, null)]
-    [InlineData(true, null)]
-    [InlineData(false, "Consumer")]
-    [InlineData(true, "Consumer")]
-    public async Task KafkaBrokerShouldReceiveEventAfterOutboxFlushAndHandleItOnce(bool useConventions, string? groupProtocol)
+    [Theory(DisplayName = "Kafka 4 receives an outbox event once with KIP-848 and the selected offset policy")]
+    [InlineData(false, "Earliest", null)]
+    [InlineData(true, "Earliest", null)]
+    [InlineData(false, "ByDuration", "01:00:00")]
+    [InlineData(true, "ByDuration", "01:00:00")]
+    public async Task KafkaBrokerShouldReceiveEventAfterOutboxFlushAndHandleItOnce(
+        bool useConventions,
+        string offsetReset,
+        string? duration)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await using var kafka = new KafkaBuilder("apache/kafka:4.0.0")
@@ -767,8 +770,8 @@ public sealed class WolverineMediatorIntegrationTests(PostgreSqlContainerFixture
             ($"{producerSection}:TopicName", topicName),
             ($"{consumerSection}:TopicName", topicName),
             ($"{consumerSection}:ConsumerGroupId", consumerGroupId),
-            ($"{consumerSection}:AutoOffsetReset", "Earliest"),
-            ($"{consumerSection}:GroupProtocol", groupProtocol));
+            ($"{consumerSection}:AutoOffsetReset", offsetReset),
+            ($"{consumerSection}:AutoOffsetResetDuration", duration));
         await using var app = await fixture.CreateApplicationAsync(
             configuration,
             kafkaOptions =>
@@ -803,13 +806,12 @@ public sealed class WolverineMediatorIntegrationTests(PostgreSqlContainerFixture
         await AssertHandledExactlyOnceAsync(app, id, cancellationToken);
         app.Journal.Entries.ShouldContain("handler.kafkaEvent");
 
-        using var admin = new AdminClientBuilder(new AdminClientConfig
-        {
-            BootstrapServers = kafka.GetBootstrapAddress()
-        }).Build();
-        var groups = await admin.DescribeConsumerGroupsAsync([consumerGroupId]);
-        var group = groups.ConsumerGroupDescriptions.ShouldHaveSingleItem();
-        group.GroupType.ShouldBe(ConsumerGroupType.Consumer);
+        await using var admin = Dekaf.Kafka.CreateAdminClient()
+            .WithBootstrapServers(kafka.GetBootstrapAddress())
+            .Build();
+        var groups = await admin.ListGroupsAsync(cancellationToken: cancellationToken);
+        var group = groups.Single(entry => entry.GroupId == consumerGroupId);
+        group.GroupType.ShouldBe("consumer", StringCompareShould.IgnoreCase);
     }
 
     private static async Task PublishThroughOutboxAsync<TEvent>(

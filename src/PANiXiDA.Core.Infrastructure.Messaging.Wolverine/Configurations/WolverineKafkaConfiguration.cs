@@ -1,5 +1,3 @@
-using Confluent.Kafka;
-
 using Dekaf.Producer;
 
 using Microsoft.Extensions.Configuration;
@@ -9,8 +7,6 @@ using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options;
 
 using Wolverine;
 using Wolverine.Kafka;
-
-using DekafOffsetReset = Dekaf.Consumer.AutoOffsetReset;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Configurations;
 
@@ -52,8 +48,7 @@ public sealed class WolverineKafkaConfiguration
     public KafkaListenerConfiguration AddConsumer<TEvent>(string parentSectionName = "Messaging:Consumers")
         where TEvent : DomainEvent
     {
-        var option = GetRequiredOption<KafkaConsumerOption>($"{parentSectionName}:{typeof(TEvent).Name}");
-        return RegisterKafkaConsumer<TEvent>(option);
+        return RegisterKafkaConsumer<KafkaConsumerOption, TEvent>($"{parentSectionName}:{typeof(TEvent).Name}");
     }
 
     /// <summary>
@@ -104,9 +99,7 @@ public sealed class WolverineKafkaConfiguration
         where TOption : KafkaConsumerOption, new()
         where TEvent : DomainEvent
     {
-        var option = GetRequiredOption<TOption>();
-
-        return RegisterKafkaConsumer<TEvent>(option);
+        return RegisterKafkaConsumer<TOption, TEvent>(typeof(TOption).Name);
     }
 
     private KafkaTransportExpression RegisterKafkaBroker(KafkaBrokerOption option)
@@ -142,28 +135,13 @@ public sealed class WolverineKafkaConfiguration
         return subscriber.UseDurableOutbox();
     }
 
-    private KafkaListenerConfiguration RegisterKafkaConsumer<TEvent>(KafkaConsumerOption option)
+    private KafkaListenerConfiguration RegisterKafkaConsumer<TOption, TEvent>(string sectionName)
+        where TOption : KafkaConsumerOption, new()
         where TEvent : DomainEvent
     {
+        var option = GetRequiredOption<TOption>(sectionName);
         ValidateTopicName(option.TopicName);
-
-        if (option.GroupProtocol is not (null or GroupProtocol.Consumer))
-        {
-            throw new NotSupportedException(
-                $"Kafka GroupProtocol '{option.GroupProtocol}' is unsupported. Wolverine 7 requires Kafka 4.0 or later with KIP-848. Omit GroupProtocol or specify Consumer.");
-        }
-
-        DekafOffsetReset? offsetReset = option.AutoOffsetReset switch
-        {
-            null => null,
-            AutoOffsetReset.Earliest => DekafOffsetReset.Earliest,
-            AutoOffsetReset.Latest => DekafOffsetReset.Latest,
-            AutoOffsetReset.Error => DekafOffsetReset.None,
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(option),
-                option.AutoOffsetReset,
-                $"Unknown Kafka {nameof(option.AutoOffsetReset)} value.")
-        };
+        KafkaConsumerOptionValidator.Validate(option, configuration.GetSection(sectionName));
 
         var listener = string.IsNullOrWhiteSpace(option.BrokerName)
             ? wolverineOptions.ListenToKafkaTopic(option.TopicName)
@@ -173,7 +151,7 @@ public sealed class WolverineKafkaConfiguration
 
         listener.DefaultIncomingMessage<TEvent>();
 
-        if (!string.IsNullOrWhiteSpace(option.ConsumerGroupId) || offsetReset.HasValue)
+        if (!string.IsNullOrWhiteSpace(option.ConsumerGroupId) || option.AutoOffsetReset.HasValue)
         {
             listener.ConfigureConsumer(config =>
             {
@@ -182,7 +160,8 @@ public sealed class WolverineKafkaConfiguration
                     config.GroupId = option.ConsumerGroupId;
                 }
 
-                config.AutoOffsetReset = offsetReset;
+                config.AutoOffsetReset = option.AutoOffsetReset;
+                config.AutoOffsetResetDuration = option.AutoOffsetResetDuration;
             });
         }
 

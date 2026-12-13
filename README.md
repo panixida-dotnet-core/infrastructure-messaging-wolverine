@@ -57,7 +57,8 @@ Version 7 uses WolverineFx 7 and still targets .NET 10. Review the [Wolverine mi
 - Before starting the first 7.x node, upgrade **every 6.x node sharing the message store** to WolverineFx 6.67.1 or later, or disable schema changes on those older nodes with `AutoCreate.None`. Earlier 6.x migrations can drop schema objects added by 7.x. Include rollback instances in this plan.
 - Plan a maintenance window for the PostgreSQL message store. Adding the outbox `timestamp` column can rewrite the table under an exclusive lock. Drain a large outbox first. If automatic migrations are disabled, apply the schema changes before starting 7.x.
 - Provision the database before running EF Core migrations. The EF Core 10 PostgreSQL provider can call a removed Npgsql API when creating or deleting a database. For isolated tests, create the database through Npgsql and use EF Core to create the tables.
-- Handler classes for the same message now run in separate transactions in both host setups. The modular setup already used this behavior. Review any single-DbContext handlers that relied on a shared transaction.
+- Each handler class for the same message now has its own chain in both host setups. Transactional handlers commit independently. The modular setup already used this behavior. Review any single-DbContext handlers that relied on a shared transaction.
+- Rebuild assemblies declaring or registering Kafka consumers. `KafkaConsumerOption.AutoOffsetReset` now uses `Dekaf.Consumer.AutoOffsetReset`. Remove `GroupProtocol` and replace `Error` with `None`. Use policy names in configuration because the numeric values of `Earliest` and `Latest` have switched places.
 - Rebuild the host and regenerate pre-generated handlers with `dotnet run -- codegen write` if you ship them. The adapter keeps `TypeLoadMode.Auto`.
 - Check central package pins against the new dependency graph, especially Npgsql 11 and Roslyn 5.9. Update Wolverine metric filters to use the `Wolverine` meter and dotted instrument names. The adapter's `Wolverine:Persistence` meter is unchanged.
 
@@ -272,18 +273,31 @@ builder.Host.UseWolverineMediator<AppDbContext>(
       "UserCreated": {
         "TopicName": "users.created",
         "ConsumerGroupId": "users-service",
-        "AutoOffsetReset": "Earliest",
-        "GroupProtocol": "Consumer"
+        "AutoOffsetReset": "ByDuration",
+        "AutoOffsetResetDuration": "1.00:00:00"
       }
     }
   }
 }
 ```
 
-Wolverine 7 uses Dekaf and KIP-848. Consumers require Kafka 4.0 or later. Omit `GroupProtocol` or set it to `Consumer`.
-Registration rejects `Classic`. The broker controls heartbeat intervals, session timeouts and partition assignment.
+Wolverine 7 uses Dekaf and KIP-848. Consumers require Kafka 4.0 or later.
+The broker controls heartbeat intervals, session timeouts and partition assignment.
 
-`KafkaConsumerOption` retains its Confluent enum types. The adapter maps `AutoOffsetReset` values `Earliest`, `Latest` and `Error` to Dekaf's `Earliest`, `Latest` and `None`.
+A consumer resumes from its committed offset when available. `AutoOffsetReset` selects a starting point for a partition
+without a usable offset. Omit the setting to inherit the broker configuration. Dekaf defaults to `Latest`.
+
+| Policy | Starting point |
+| --- | --- |
+| `Earliest` | First retained record |
+| `Latest` | End of the partition, skipping existing records |
+| `None` | Report an error when the offset is unavailable |
+| `ByDuration` | First record at or after the current UTC time minus `AutoOffsetResetDuration` |
+
+Set `AutoOffsetResetDuration` only when using `ByDuration`. This policy requires a non-negative `TimeSpan`.
+The resulting start time must be on or after January 1, 1970 UTC.
+The example above looks back one day. Changing this setting does not rewind a group with committed offsets.
+
 Broker registration keeps the 6.x `ConsistentRandom` partitioner for keyed records. If you supply separate topic-level producer options, choose the partitioner there as well.
 Custom Wolverine configuration callbacks receive Wolverine 7 options. Idempotent producers require `Acks.All`.
 
