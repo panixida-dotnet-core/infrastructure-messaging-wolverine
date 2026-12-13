@@ -15,6 +15,10 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class ValidatorRegistrationGeneratorTests
 {
+    private const string AdapterName = "Wolverine";
+    private const string PeerHintName = "PeerValidators.g.cs";
+    private const string AssemblyIdentityMismatchId = "CS1701";
+    private const string AssemblyVersionMismatchId = "CS1702";
     private const string PeerValidatorSource = "public sealed class PeerValidator : FluentValidation.AbstractValidator<string>;";
 
     internal const string Source = """
@@ -54,7 +58,7 @@ public sealed class ValidatorRegistrationGeneratorTests
         using var provider = services.BuildServiceProvider();
         provider.GetRequiredService<IValidator<string>>().GetType().Assembly.ShouldBe(application.Assembly);
         application.Assembly.GetReferencedAssemblies().ShouldNotContain(reference =>
-            reference.Name!.Contains("Wolverine", StringComparison.Ordinal));
+            reference.Name!.Contains(AdapterName, StringComparison.Ordinal));
     }
 
     [Fact(DisplayName = "Referenced internal validators are supplied by their declaring module generator")]
@@ -378,8 +382,8 @@ public sealed class ValidatorRegistrationGeneratorTests
         bool includeAdapter = true,
         MetadataReference[]? references = null)
     {
-        var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(path => includeAdapter || !Path.GetFileName(path).Contains("Wolverine", StringComparison.Ordinal));
+        var paths = ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
+            .Where(path => includeAdapter || !Path.GetFileName(path).Contains(AdapterName, StringComparison.Ordinal));
         return CSharpCompilation.Create(
             name,
             [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)],
@@ -389,8 +393,8 @@ public sealed class ValidatorRegistrationGeneratorTests
                 generalDiagnosticOption: ReportDiagnostic.Error,
                 specificDiagnosticOptions: new Dictionary<string, ReportDiagnostic>
                 {
-                    ["CS1701"] = ReportDiagnostic.Suppress,
-                    ["CS1702"] = ReportDiagnostic.Suppress
+                    [AssemblyIdentityMismatchId] = ReportDiagnostic.Suppress,
+                    [AssemblyVersionMismatchId] = ReportDiagnostic.Suppress
                 }));
     }
 
@@ -414,7 +418,7 @@ public sealed class ValidatorRegistrationGeneratorTests
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             context.RegisterSourceOutput(context.CompilationProvider,
-                (output, _) => output.AddSource("PeerValidators.g.cs", source));
+                (output, _) => output.AddSource(PeerHintName, source));
         }
     }
 

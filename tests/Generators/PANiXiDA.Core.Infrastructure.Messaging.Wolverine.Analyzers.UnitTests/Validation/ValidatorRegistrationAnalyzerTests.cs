@@ -9,6 +9,12 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Analyzers.UnitTests.V
 
 public sealed class ValidatorRegistrationAnalyzerTests
 {
+    private const string TrustedPlatformAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
+    private const string DiagnosticCategory = "PWolverine";
+    private const string FluentValidationFile = "FluentValidation.dll";
+    private const string AdapterName = "Wolverine";
+    private const string LegacyRegistrationPath = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generators/ValidatorRegistrations.g.cs";
+    private const string PeerHintName = "PeerValidators.g.cs";
     private const string MissingRegistrationId = "PWOLVERINE001";
     private const string PeerValidatorSource = "public sealed class PeerValidator : FluentValidation.AbstractValidator<string>;";
 
@@ -35,7 +41,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
         var diagnostics = await output.WithAnalyzers([new ValidatorRegistrationAnalyzer()])
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
         diagnostics.Select(diagnostic => diagnostic.Id).ShouldBe(missing ? [MissingRegistrationId] : []);
-        diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == "PWolverine");
+        diagnostics.ShouldAllBe(diagnostic => diagnostic.Descriptor.Category == DiagnosticCategory);
         diagnostics.ShouldAllBe(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
@@ -51,7 +57,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
         if (!includeFluentValidation)
         {
             compilation = compilation.RemoveReferences(compilation.References.Single(reference =>
-                Path.GetFileName(reference.Display) == "FluentValidation.dll"));
+                Path.GetFileName(reference.Display) == FluentValidationFile));
         }
 
         var diagnostics = await compilation.WithAnalyzers([new ValidatorRegistrationAnalyzer()])
@@ -99,7 +105,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
             }
             """;
         var tree = CSharpSyntaxTree.ParseText(registration,
-            path: "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generators/ValidatorRegistrations.g.cs",
+            path: LegacyRegistrationPath,
             cancellationToken: TestContext.Current.CancellationToken);
 
         var diagnostics = await compilation.AddSyntaxTrees(tree).WithAnalyzers([new ValidatorRegistrationAnalyzer()])
@@ -110,8 +116,8 @@ public sealed class ValidatorRegistrationAnalyzerTests
 
     private static CSharpCompilation CreateCompilation(string source, string name, bool includeAdapter = true)
     {
-        var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(path => includeAdapter || !Path.GetFileName(path).Contains("Wolverine", StringComparison.Ordinal));
+        var paths = ((string)AppContext.GetData(TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
+            .Where(path => includeAdapter || !Path.GetFileName(path).Contains(AdapterName, StringComparison.Ordinal));
         return CSharpCompilation.Create(name,
             [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)],
             paths.Select(path => MetadataReference.CreateFromFile(path)),
@@ -123,7 +129,7 @@ public sealed class ValidatorRegistrationAnalyzerTests
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             context.RegisterSourceOutput(context.CompilationProvider,
-                (output, _) => output.AddSource("PeerValidators.g.cs", source));
+                (output, _) => output.AddSource(PeerHintName, source));
         }
     }
 }

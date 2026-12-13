@@ -8,6 +8,9 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed partial class RequestBehaviorMetadataGeneratorTests
 {
+    private const string BehaviorTypeName = "BaseBehavior";
+    private const string RequestTypeName = "Request";
+
     [Fact(DisplayName = "Generated message registration rejects a missing type")]
     public void RegisterMessageShouldRejectMissingType()
     {
@@ -71,17 +74,17 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
         var generated = Generate(source);
         var compilation = CSharpCompilation.Create("LazyMetadata_" + Guid.NewGuid().ToString("N"),
             [CSharpSyntaxTree.ParseText(source, path: "Types.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(generated, path: "RequestBehaviorMetadata.g.cs", cancellationToken: TestContext.Current.CancellationToken)], References(true),
+                CSharpSyntaxTree.ParseText(generated, path: TestMetadataNames.BehaviorHintName, cancellationToken: TestContext.Current.CancellationToken)], References(true),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
         var emitResult = compilation.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
         emitResult.Success.ShouldBeTrue(string.Join(Environment.NewLine, emitResult.Diagnostics));
         var assembly = System.Reflection.Assembly.Load(stream.ToArray());
-        var behaviorType = assembly.GetType("BaseBehavior", throwOnError: true)!;
+        var behaviorType = assembly.GetType(BehaviorTypeName, throwOnError: true)!;
 
         if (resolveBindingFirst)
         {
-            var requestType = assembly.GetType("Request", throwOnError: true)!;
+            var requestType = assembly.GetType(RequestTypeName, throwOnError: true)!;
             RequestBehaviorMetadata.TryResolve(
                 typeof(PANiXiDA.Core.Application.Messaging.Mediator.Behaviors.PublishDomainEventsBehavior<,>),
                 requestType, typeof(Result), typeof(IAfterMessageBehavior<,>), out var closedBehavior).ShouldBeTrue();
@@ -146,8 +149,8 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
 
     private static IEnumerable<MetadataReference> References(bool includePackages)
     {
-        return ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(path => includePackages || !Path.GetFileName(path).StartsWith("PANiXiDA.", StringComparison.Ordinal))
+        return ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
+            .Where(path => includePackages || !Path.GetFileName(path).StartsWith(TestMetadataNames.PackagePrefix, StringComparison.Ordinal))
             .Select(path => MetadataReference.CreateFromFile(path));
     }
 

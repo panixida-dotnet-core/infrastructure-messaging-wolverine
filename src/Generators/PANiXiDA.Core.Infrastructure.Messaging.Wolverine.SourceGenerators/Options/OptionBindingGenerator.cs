@@ -20,9 +20,13 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
     private const string KeyNameAttribute = "Microsoft.Extensions.Configuration.ConfigurationKeyNameAttribute";
 
     private const string HintName = "OptionBindings.g.cs";
-    private const string OptionsNamespace = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options.";
+    private const string OptionsNamespace = WolverineConventions.AdapterAssembly + ".Options.";
+    private const string BrokerOption = OptionsNamespace + "KafkaBrokerOption";
+    private const string ProducerOption = OptionsNamespace + "KafkaProducerOption";
+    private const string ConsumerOption = OptionsNamespace + "KafkaConsumerOption";
+    private const string RecurringCommandOption = OptionsNamespace + "RecurringCommandOption";
 
-    private static readonly string[] OptionTypeNames = ["KafkaBrokerOption", "KafkaProducerOption", "KafkaConsumerOption", "RecurringCommandOption"];
+    private static readonly string[] OptionTypeNames = [BrokerOption, ProducerOption, ConsumerOption, RecurringCommandOption];
 
     private static readonly DiagnosticDescriptor UnsupportedOption = new(
         WolverineConventions.UnsupportedOptionId,
@@ -46,7 +50,7 @@ public sealed class OptionBindingGenerator : IIncrementalGenerator
         }
 
         var optionTypes = OptionTypeNames
-            .Select(name => compilation.GetTypeByMetadataName(OptionsNamespace + name))
+            .Select(compilation.GetTypeByMetadataName)
             .Where(type => type is not null).ToArray();
         var keyNameAttribute = compilation.GetTypeByMetadataName(KeyNameAttribute);
         var metadataAttribute = compilation.GetTypeByMetadataName(OptionBindingMetadata.AssemblyMetadataAttribute);

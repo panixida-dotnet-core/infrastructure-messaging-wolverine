@@ -3,12 +3,18 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared.Options;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
 
 internal sealed class OptionBindingInitialization
 {
+    private const string InitializerAttribute = WolverineConventions.GenerationNamespace + ".OptionBindingInitializerAttribute";
+    private const string RegisterMethod = OptionBindingNames.QualifiedRegistry + ".Register";
+    private const string BindingsType = "GeneratedWolverineOptionBindings";
+    private const string BindingsAttribute = BindingsType + "Attribute";
+
     private readonly StringBuilder metadata = new();
     private readonly StringBuilder methods = new();
     private readonly StringBuilder source = new($$"""
@@ -17,15 +23,15 @@ internal sealed class OptionBindingInitialization
 
         {{GeneratedSource.Attribute}}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-        file sealed class GeneratedWolverineOptionBindingsAttribute(global::System.Type optionType)
-            : global::PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generation.OptionBindingInitializerAttribute(optionType)
+        file sealed class {{BindingsAttribute}}(global::System.Type optionType)
+            : global::{{InitializerAttribute}}(optionType)
         {
-            public override void RegisterBindings() => GeneratedWolverineOptionBindings.Initialize();
+            public override void RegisterBindings() => {{BindingsType}}.Initialize();
         }
 
         {{GeneratedSource.Attribute}}
         [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-        file static class GeneratedWolverineOptionBindings
+        file static class {{BindingsType}}
         {
             [global::System.Runtime.CompilerServices.ModuleInitializer]
             internal static void Initialize()
@@ -35,16 +41,16 @@ internal sealed class OptionBindingInitialization
 
     internal void Add(INamedTypeSymbol type, string method, string bindingSource, bool declaredHere)
     {
-        source.Append("        ").Append(OptionBindingNames.QualifiedRegistry).Append(".Register<")
+        source.Append("        ").Append(RegisterMethod).Append('<')
             .Append(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
             .Append(">(static section => ").Append(method)
-            .Append("(section, default), typeof(GeneratedWolverineOptionBindings).Assembly);\n");
+            .Append("(section, default), typeof(").Append(BindingsType).Append(").Assembly);\n");
         methods.Append(bindingSource);
-        metadata.Append("[assembly: GeneratedWolverineOptionBindingsAttribute(typeof(")
+        metadata.Append("[assembly: ").Append(BindingsAttribute).Append("(typeof(")
             .Append(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)).Append("))]\n");
         if (declaredHere)
         {
-            metadata.Append("[assembly: global::System.Reflection.AssemblyMetadata(")
+            metadata.Append(OptionBindingNames.AssemblyMetadataPrefix)
                 .Append(SymbolDisplay.FormatLiteral(OptionBindingMetadata.GeneratedBinderKey, true)).Append(", ")
                 .Append(SymbolDisplay.FormatLiteral(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), true)).Append(")]\n");
         }
@@ -68,7 +74,7 @@ internal sealed class OptionBindingInitialization
                 private static object ConvertValue<T>(global::Microsoft.Extensions.Configuration.IConfigurationSection section, global::System.ComponentModel.TypeConverter converter)
                 {
                     object result = null;
-                    {{OptionBindingNames.QualifiedRegistry}}.Parse<T>(section, value =>
+                    {{OptionBindingNames.ParseMethod}}<T>(section, value =>
                     {
                         result = converter.ConvertFromInvariantString(value);
                         return default;

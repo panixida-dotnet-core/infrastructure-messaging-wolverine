@@ -6,6 +6,8 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 
 internal sealed partial class OptionBindingSourceBuilder
 {
+    private const string MissingOption = "option is null";
+
     private void AppendSequence(StringBuilder body, ITypeSymbol type, ITypeSymbol element, bool copy)
     {
         var named = type as INamedTypeSymbol;
@@ -21,7 +23,7 @@ internal sealed partial class OptionBindingSourceBuilder
 
         if (IsByteArray(type))
         {
-            body.Append($"        var bytes = section.Value is null ? null : {OptionBindingNames.QualifiedRegistry}.Parse(section, static value => global::System.Convert.FromBase64String(value));\n")
+            body.Append($"        var bytes = section.Value is null ? null : {OptionBindingNames.ParseMethod}(section, static value => global::System.Convert.FromBase64String(value));\n")
                 .Append("        if (getInitialValue is not null) option = getInitialValue();\n        if (bytes is not null)\n        {\n")
                 .Append("            if (readOnly || (option is { Length: > 0 } && bytes.Length == 0)) return option;\n            hasNewValue = true;\n")
                 .Append("            return option is null ? bytes : global::System.Linq.Enumerable.ToArray(global::System.Linq.Enumerable.Concat(option, bytes));\n        }\n")
@@ -36,7 +38,7 @@ internal sealed partial class OptionBindingSourceBuilder
         var captureConversion = copy && GetCustomConverter(element) is not null;
         var elementName = Name(element);
         var named = type as INamedTypeSymbol;
-        var concrete = Collections + (set ? "HashSet" : "List") + "<" + elementName + ">";
+        var concrete = Collections + (set ? nameof(HashSet<>) : nameof(List<>)) + "<" + elementName + ">";
         var create = named is not null && type.TypeKind != TypeKind.Interface ? Construction(named, methods[type]) : "new " + concrete + "()";
         var empty = copy ? EmptyCopiedSequenceValue(type, elementName) : OptionVariable;
         AppendCollectionLeaf(body, type, create, empty);
@@ -61,8 +63,8 @@ internal sealed partial class OptionBindingSourceBuilder
         else
         {
             var setInterface = type.OriginalDefinition.ToDisplayString() == SetInterface;
-            var replacement = setInterface ? WritableCondition : "option is null";
-            var collectionInterface = setInterface ? "ISet" : "ICollection";
+            var replacement = setInterface ? WritableCondition : MissingOption;
+            var collectionInterface = setInterface ? nameof(ISet<>) : nameof(ICollection<>);
             body.Append($"        hasNewValue = {replacement};\n        option ??= {create};\n        var items = ({Collections}{collectionInterface}<{elementName}>)option;\n");
         }
 
@@ -83,7 +85,7 @@ internal sealed partial class OptionBindingSourceBuilder
     private void AppendSequenceItems(StringBuilder body, ITypeSymbol element, bool copy, bool readOnlySet, bool captureConversion)
     {
         var scalarConversion = ScalarConversionCondition(element, ChildVariable);
-        var nonNullableArray = copy && !captureConversion && element.IsValueType && !IsNullable(element) && scalarConversion != FalseLiteral;
+        var nonNullableArray = copy && !captureConversion && element.IsValueType && !IsNullable(element) && scalarConversion != GeneratedSource.FalseLiteral;
         if (nonNullableArray)
         {
             body.Append("        var nullElement = false;\n");
@@ -135,7 +137,7 @@ internal sealed partial class OptionBindingSourceBuilder
         }
         else
         {
-            var replacement = type.OriginalDefinition.ToDisplayString() == DictionaryInterface ? WritableCondition : "option is null";
+            var replacement = type.OriginalDefinition.ToDisplayString() == DictionaryInterface ? WritableCondition : MissingOption;
             body.Append($"        if (readOnly && option is null) return option;\n        hasNewValue = {replacement};\n        option ??= {create};\n")
                 .Append($"        var items = ({Collections}IDictionary<{Name(key)}, {Name(value)}>)option;\n");
         }
@@ -201,7 +203,7 @@ internal sealed partial class OptionBindingSourceBuilder
         AppendConversionProbe(body, element);
         body.Append("                ");
         var scalarConversion = ScalarConversionCondition(element, ChildVariable);
-        if (scalarConversion != "true")
+        if (scalarConversion != GeneratedSource.TrueLiteral)
         {
             body.Append($"if (!global::System.String.IsNullOrEmpty(child.Value) && !global::System.Linq.Enumerable.Any(child.GetChildren()) && !({scalarConversion})) continue;\n                ");
         }

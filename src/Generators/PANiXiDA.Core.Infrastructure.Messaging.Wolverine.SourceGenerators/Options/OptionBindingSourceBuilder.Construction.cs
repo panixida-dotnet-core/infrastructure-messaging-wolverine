@@ -7,13 +7,26 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 
 internal sealed partial class OptionBindingSourceBuilder
 {
+    private const string AmbiguousConstructor = "it has multiple public parameterized constructors.";
+    private const string MissingConstructor = "it is missing a public instance constructor.";
+    private const string ConstructorSuffix = "Construct";
+    private const string InvalidConstructorSuffix = "CannotCreate";
+    private const string TypeParameterPrefix = "T";
+    private const string ConstructorAccessor = "Constructor";
+    private const string MethodAccessor = "Method, Name = ";
+    private const string AccessorMethod = "Invoke";
+    private const string FactorySuffix = "Create";
+    private const string ParameterSuffix = "Parameter";
+    private const string ArgumentPrefix = "argument";
+    private const string SectionVariable = "section";
+
     private string Construction(INamedTypeSymbol type, string method)
     {
         var constructor = GetConstructor(type);
         if (constructor is null)
         {
             var reason = type.InstanceConstructors.Any(candidate => candidate.DeclaredAccessibility == Accessibility.Public)
-                ? "it has multiple public parameterized constructors." : "it is missing a public instance constructor.";
+                ? AmbiguousConstructor : MissingConstructor;
             return InvalidConstruction(type, method, reason);
         }
 
@@ -39,21 +52,21 @@ internal sealed partial class OptionBindingSourceBuilder
         foreach (var parameter in constructor.Parameters)
         {
             var section = "section.GetSection(" + SymbolDisplay.FormatLiteral(parameter.Name, true) + ")";
-            arguments.Add(AppendParameter(type, parameter, method + "Parameter" + arguments.Count) + "(" + section + ")");
-            signature.Add(Name(parameter.Type) + " argument" + signature.Count);
+            arguments.Add(AppendParameter(type, parameter, method + ParameterSuffix + arguments.Count) + "(" + section + ")");
+            signature.Add(Name(parameter.Type) + " " + ArgumentPrefix + signature.Count);
         }
 
         var invocation = properties.Any(property => property.IsRequired)
-            ? AppendAccessor(constructor, method + "Create")
+            ? AppendAccessor(constructor, method + FactorySuffix)
             : "new " + Name(type);
         var body = new StringBuilder();
-        var parameterNames = Enumerable.Range(0, arguments.Count).Select(index => "argument" + index);
+        var parameterNames = Enumerable.Range(0, arguments.Count).Select(index => ArgumentPrefix + index);
         AppendInvocation(body, $"return {invocation}({string.Join(", ", parameterNames)});",
             activationType: arguments.Count == 0 ? Name(type) : null);
-        source.Append($"    private static {Name(type)} {method}Construct({string.Join(", ", signature)})\n    {{\n")
+        source.Append($"    private static {Name(type)} {method}{ConstructorSuffix}({string.Join(", ", signature)})\n    {{\n")
             .Append(body).Append(EndMethod);
 
-        return method + "Construct(" + string.Join(", ", arguments) + ")";
+        return method + ConstructorSuffix + "(" + string.Join(", ", arguments) + ")";
     }
 
     private string AppendParameter(INamedTypeSymbol type, IParameterSymbol parameter, string method)
@@ -67,9 +80,9 @@ internal sealed partial class OptionBindingSourceBuilder
             body.Append($"        if (!global::Microsoft.Extensions.Configuration.ConfigurationExtensions.Exists(section)) {missingStatement};\n");
         }
         AppendConversionProbe(body, parameterType);
-        var conversion = ScalarConversionCondition(parameterType, "section");
+        var conversion = ScalarConversionCondition(parameterType, SectionVariable);
         var arraySeed = false;
-        if (conversion != "true")
+        if (conversion != GeneratedSource.TrueLiteral)
         {
             var nullableEmpty = IsNullable(parameterType) ? " && section.Value != string.Empty" : string.Empty;
             arraySeed = IsArrayLike(parameterType);
@@ -124,8 +137,9 @@ internal sealed partial class OptionBindingSourceBuilder
 
     private string InvalidConstruction(INamedTypeSymbol type, string method, string message)
     {
-        source.Append($"    private static {Name(type)} {method}CannotCreate() => throw new global::System.InvalidOperationException($\"Cannot create instance of type '{{typeof({Name(type)})}}' because \" + {SymbolDisplay.FormatLiteral(message, true)});\n");
-        return method + "CannotCreate()";
+        var factory = method + InvalidConstructorSuffix;
+        source.Append($"    private static {Name(type)} {factory}() => throw new global::System.InvalidOperationException($\"Cannot create instance of type '{{typeof({Name(type)})}}' because \" + {SymbolDisplay.FormatLiteral(message, true)});\n");
+        return factory + "()";
     }
 
     private string AppendAccessor(IMethodSymbol target, string accessorName)
@@ -138,7 +152,7 @@ internal sealed partial class OptionBindingSourceBuilder
 
         var parameters = containingTypes.SelectMany(type => type.OriginalDefinition.TypeParameters).ToArray();
         var arguments = containingTypes.SelectMany(type => type.TypeArguments).ToArray();
-        var parameterNames = parameters.Select((_, index) => "T" + index).ToArray();
+        var parameterNames = parameters.Select((_, index) => TypeParameterPrefix + index).ToArray();
         string DefinitionName(ISymbol symbol) => string.Concat(symbol.ToDisplayParts(SymbolDisplayFormat.FullyQualifiedFormat)
             .Select(part => part.Symbol is ITypeParameterSymbol parameter
                 ? parameterNames[Array.FindIndex(parameters, candidate => SymbolEqualityComparer.Default.Equals(candidate, parameter))]
@@ -151,13 +165,13 @@ internal sealed partial class OptionBindingSourceBuilder
             var constraints = GetConstraints(parameters[index], DefinitionName);
             if (constraints.Count > 0)
             {
-                source.Append($"        where T{index} : {string.Join(", ", constraints)}\n");
+                source.Append($"        where {parameterNames[index]} : {string.Join(", ", constraints)}\n");
             }
         }
 
         source.Append("    {\n");
         var constructor = target.MethodKind == MethodKind.Constructor;
-        var kind = constructor ? "Constructor" : "Method, Name = " + SymbolDisplay.FormatLiteral(target.MetadataName, true);
+        var kind = constructor ? ConstructorAccessor : MethodAccessor + SymbolDisplay.FormatLiteral(target.MetadataName, true);
         var signature = definition.Parameters.Select(parameter => DefinitionName(parameter.Type) + " @" + parameter.Name).ToList();
         if (!constructor)
         {
@@ -165,8 +179,8 @@ internal sealed partial class OptionBindingSourceBuilder
         }
 
         source.Append($"        [{Accessor}({AccessorKind}{kind})]\n")
-            .Append($"        internal static extern {(constructor ? DefinitionName(definition.ContainingType) : "void")} Invoke({string.Join(", ", signature)});\n    }}\n");
-        return accessorName + (arguments.Length == 0 ? string.Empty : "<" + string.Join(", ", arguments.Select(Name)) + ">") + ".Invoke";
+            .Append($"        internal static extern {(constructor ? DefinitionName(definition.ContainingType) : "void")} {AccessorMethod}({string.Join(", ", signature)});\n    }}\n");
+        return accessorName + (arguments.Length == 0 ? string.Empty : "<" + string.Join(", ", arguments.Select(Name)) + ">") + "." + AccessorMethod;
     }
 
     private static List<string> GetConstraints(ITypeParameterSymbol parameter, Func<ISymbol, string> name)

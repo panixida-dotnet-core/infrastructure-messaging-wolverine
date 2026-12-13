@@ -7,12 +7,15 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Beha
 
 public sealed partial class RequestBehaviorMetadataGenerator
 {
-    private const string HandlerContract = "PANiXiDA.Core.Application.Messaging.Mediator.Handlers.IRequestHandler`2";
-    private const string EventHandlerContract = "PANiXiDA.Core.Application.Messaging.EventBus.Handlers.IEventHandler`1";
+    private const string HandlerContract = ApplicationAssembly + ".Messaging.Mediator.Handlers.IRequestHandler`2";
+    private const string EventHandlerContract = ApplicationAssembly + ".Messaging.EventBus.Handlers.IEventHandler`1";
     private const string HandleMethod = "Handle";
     private const string HandleAsyncMethod = "HandleAsync";
     private const string ConsumeMethod = "Consume";
     private const string ConsumeAsyncMethod = "ConsumeAsync";
+
+    private const string RegisterBindingMethod = "RegisterBinding";
+    private const string RegisterBehaviorMethod = "RegisterBehavior";
 
     private const int HandlerAwareArity = 3;
 
@@ -135,7 +138,7 @@ public sealed partial class RequestBehaviorMetadataGenerator
 
         var closedArgument = supported ? $"typeof({TypeName(closed!)})" : "null";
         var registration = new StringBuilder()
-                .Append("RegisterBinding(typeof(")
+                .Append(RegisterBindingMethod).Append("(typeof(")
                 .Append(TypeName(behavior))
                 .Append("), typeof(")
                 .Append(TypeName(pair.Request))
@@ -170,7 +173,7 @@ public sealed partial class RequestBehaviorMetadataGenerator
             ? string.Join(", ", constructors[0].Parameters.Select(parameter => $"typeof({TypeName(parameter.Type)})"))
             : string.Empty;
         var registration = new StringBuilder()
-            .Append("RegisterBehavior(typeof(")
+            .Append(RegisterBehaviorMethod).Append("(typeof(")
             .Append(TypeName(type))
             .Append("), ")
             .Append(constructors.Length)

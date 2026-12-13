@@ -12,6 +12,11 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class ValidatorRegistrationSourceBuilderTests
 {
+    private const string DependencyName = "Dependency";
+    private const string AlphaValidatorType = "AlphaValidator";
+    private const string StructValidatorType = "StructValidator";
+    private const string ValidatorType = "Validator";
+
     [Fact(DisplayName = "Generated registrations preserve FluentValidation service descriptors")]
     public void GeneratorShouldPreserveScannerDescriptors()
     {
@@ -33,8 +38,8 @@ public sealed class ValidatorRegistrationSourceBuilderTests
     public void GeneratorShouldPreserveScopedActivationAndValidation()
     {
         var module = Compile(Source);
-        var dependency = module.Assembly.GetType("Dependency", throwOnError: true)!;
-        var validator = module.Assembly.GetType("AlphaValidator", throwOnError: true)!;
+        var dependency = module.Assembly.GetType(DependencyName, throwOnError: true)!;
+        var validator = module.Assembly.GetType(AlphaValidatorType, throwOnError: true)!;
         var services = new ServiceCollection();
         services.AddScoped(dependency);
         ValidatorRegistry.AddValidators(services, [module.Assembly]);
@@ -48,7 +53,7 @@ public sealed class ValidatorRegistrationSourceBuilderTests
         validators[0].ShouldBeSameAs(first.ServiceProvider.GetServices<IValidator<string>>().First());
         validators[0].ShouldNotBeSameAs(second.ServiceProvider.GetServices<IValidator<string>>().First());
         validators[0].ShouldNotBeSameAs(first.ServiceProvider.GetRequiredService(validator));
-        validator.GetProperty("Dependency")!.GetValue(validators[0])
+        validator.GetProperty(DependencyName)!.GetValue(validators[0])
             .ShouldBeSameAs(first.ServiceProvider.GetRequiredService(dependency));
         validators[1].Validate("").IsValid.ShouldBeFalse();
         validators[1].Validate("valid").IsValid.ShouldBeTrue();
@@ -94,8 +99,8 @@ public sealed class ValidatorRegistrationSourceBuilderTests
             RuntimeHelpers.RunModuleConstructor(host.Assembly.ManifestModule.ModuleHandle);
         }
 
-        var dependency = module.Assembly.GetType("Dependency", throwOnError: true)!;
-        var validatorType = module.Assembly.GetType("StructValidator", throwOnError: true)!;
+        var dependency = module.Assembly.GetType(DependencyName, throwOnError: true)!;
+        var validatorType = module.Assembly.GetType(StructValidatorType, throwOnError: true)!;
         var expected = new ServiceCollection();
         expected.AddValidatorsFromAssembly(module.Assembly);
         expected.Count.ShouldBe(2);
@@ -121,7 +126,7 @@ public sealed class ValidatorRegistrationSourceBuilderTests
             self.ShouldBeSameAs(first.ServiceProvider.GetRequiredService(validatorType));
             self.ShouldNotBeSameAs(second.ServiceProvider.GetRequiredService(validatorType));
             validator.ShouldNotBeSameAs(self);
-            validatorType.GetProperty("Dependency")!.GetValue(validator)
+            validatorType.GetProperty(DependencyName)!.GetValue(validator)
                 .ShouldBeSameAs(first.ServiceProvider.GetRequiredService(dependency));
             validator.Validate("").IsValid.ShouldBeFalse();
             validator.Validate("valid").IsValid.ShouldBeTrue();
@@ -156,7 +161,7 @@ public sealed class ValidatorRegistrationSourceBuilderTests
     public void GeneratorShouldPreserveExplicitRegistrations()
     {
         var module = Compile("using FluentValidation; public sealed class Validator : AbstractValidator<string>;");
-        var validator = module.Assembly.GetType("Validator", throwOnError: true)!;
+        var validator = module.Assembly.GetType(ValidatorType, throwOnError: true)!;
         var services = new ServiceCollection();
         services.AddSingleton(validator);
         services.AddTransient(typeof(IValidator<string>), validator);
@@ -173,10 +178,10 @@ public sealed class ValidatorRegistrationSourceBuilderTests
     {
         var module = Compile("public static class Module;", generate: false);
         var services = new ServiceCollection();
-        ValidatorRegistry.Register(module.Assembly, module.Assembly.FullName!, "Validator", null);
-        ValidatorRegistry.Register(module.Assembly, module.Assembly.FullName!, "Validator", collection =>
+        ValidatorRegistry.Register(module.Assembly, module.Assembly.FullName!, ValidatorType, null);
+        ValidatorRegistry.Register(module.Assembly, module.Assembly.FullName!, ValidatorType, collection =>
             collection.AddSingleton("registered"));
-        ValidatorRegistry.Register(module.Assembly, module.Assembly.FullName!, "Validator", null);
+        ValidatorRegistry.Register(module.Assembly, module.Assembly.FullName!, ValidatorType, null);
 
         ValidatorRegistry.AddValidators(services, [module.Assembly]);
 

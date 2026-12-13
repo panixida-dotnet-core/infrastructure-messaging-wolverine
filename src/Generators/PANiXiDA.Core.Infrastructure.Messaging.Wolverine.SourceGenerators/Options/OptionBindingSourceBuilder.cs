@@ -11,7 +11,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
     private const string AnyChildren = "global::System.Linq.Enumerable.Any(section.GetChildren())";
     private const string ReturnOption = "        return option;\n";
     private const string EndMethod = "    }\n";
-    private const string FalseLiteral = "false";
+    private const string BindMethodPrefix = "Bind";
     private const string DefaultValue = "default";
     private const string OptionVariable = "option";
     private const string ChildVariable = "child";
@@ -62,7 +62,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
             return existing;
         }
 
-        var name = $"Bind{optionIndex}_{methods.Count}";
+        var name = $"{BindMethodPrefix}{optionIndex}_{methods.Count}";
         methods.Add(type, name);
         var definition = type.OriginalDefinition;
         var added = activeDefinitions.Add(definition);
@@ -107,7 +107,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
             .Append($"        => {name}(section, option, out hasNewValue, out _, {forwarded});\n")
             .Append($"    private static {Name(type)} {name}({Section} section, {Name(type)} option, out bool hasNewValue, out bool convertedNull, {arguments})\n    {{\n")
             .Append("        convertedNull = false;\n")
-            .Append($"        hasNewValue = {(type.IsValueType ? WritableCondition : FalseLiteral)};\n")
+            .Append($"        hasNewValue = {(type.IsValueType ? WritableCondition : GeneratedSource.FalseLiteral)};\n")
             .Append(body).Append(EndMethod);
         return name;
     }
@@ -123,7 +123,7 @@ internal sealed partial class OptionBindingSourceBuilder(Compilation compilation
         {
             AppendScalarChildren(body, type, method);
             var nullTest = IsNullable(type) ? "global::System.String.IsNullOrEmpty(section.Value)" : "section.Value is null";
-            body.Append($"        convertedNull = {nullTest};\n        var convertedValue = convertedNull ? default({Name(type)}) : {OptionBindingNames.QualifiedRegistry}.Parse(section, static value => {conversion});\n")
+            body.Append($"        convertedNull = {nullTest};\n        var convertedValue = convertedNull ? default({Name(type)}) : {OptionBindingNames.ParseMethod}(section, static value => {conversion});\n")
                 .Append("        if (readOnly) return option;\n        hasNewValue = true;\n        return convertedValue;\n");
             return;
         }

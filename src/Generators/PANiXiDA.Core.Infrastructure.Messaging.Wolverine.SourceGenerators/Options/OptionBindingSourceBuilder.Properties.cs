@@ -7,6 +7,10 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 
 internal sealed partial class OptionBindingSourceBuilder
 {
+    private const string GetterSuffix = "Get";
+    private const string SetterSuffix = "Set";
+    private const string PropertyValuePrefix = "value";
+
     private void AppendProperties(StringBuilder body, INamedTypeSymbol type, string method, string[] parameters)
     {
         body.Append($"        var children = new {Collections}Dictionary<string, {Section}>(global::System.StringComparer.OrdinalIgnoreCase);\n")
@@ -29,18 +33,18 @@ internal sealed partial class OptionBindingSourceBuilder
             body.Append($"        if (hasChild{index}) throw new global::System.NotSupportedException($\"The framework property {property.Name} at '{{child{index}.Path}}' requires a concrete configuration model.\");\n");
             return;
         }
-        var receiver = property.ContainingType.IsValueType ? "ref option" : "option";
-        var getter = AppendGetter(property, method + "Get" + index) + "(" + receiver + ")";
+        var receiver = property.ContainingType.IsValueType ? "ref " + OptionVariable : OptionVariable;
+        var getter = AppendGetter(property, method + GetterSuffix + index) + "(" + receiver + ")";
         var probe = ConversionVariable + index;
         AppendConversionProbe(body, property.Type, probe);
         var initial = InitialValue(property.Type, ChildVariable + index, getter, probe, readOnly: !writable);
         var byteArray = IsByteArray(property.Type);
         var initialArgument = byteArray ? DefaultValue : initial;
         var initialGetter = byteArray ? $", getInitialValue: () => {initial}" : string.Empty;
-        var value = "value" + index;
+        var value = PropertyValuePrefix + index;
         body.Append($"        var changed{index} = false;\n")
             .Append($"        {Name(property.Type)} {value} = {(constructorBound ? "!created && " : string.Empty)}hasChild{index}\n")
-            .Append($"            ? {Build(property.Type)}(child{index}, {initialArgument}, out changed{index}, {(writable ? FalseLiteral : "true")}{ConversionArgument(property.Type, probe, validateAssignment: writable)}{initialGetter})\n")
+            .Append($"            ? {Build(property.Type)}(child{index}, {initialArgument}, out changed{index}, {(writable ? GeneratedSource.FalseLiteral : GeneratedSource.TrueLiteral)}{ConversionArgument(property.Type, probe, validateAssignment: writable)}{initialGetter})\n")
             .Append($"            : {(writable ? getter : DefaultValue)};\n");
         if (!writable)
         {
@@ -53,7 +57,7 @@ internal sealed partial class OptionBindingSourceBuilder
         }
 
         body.Append("        {\n");
-        AppendSetter(body, type, property, method + "Set" + index, value);
+        AppendSetter(body, type, property, method + SetterSuffix + index, value);
         body.Append("        }\n");
     }
 
@@ -98,7 +102,7 @@ internal sealed partial class OptionBindingSourceBuilder
         var separator = key.LastIndexOf(':');
         if (Name(property.Type) == Section)
         {
-            lookup = "true";
+            lookup = GeneratedSource.TrueLiteral;
         }
         else if (separator >= 0)
         {
@@ -133,13 +137,13 @@ internal sealed partial class OptionBindingSourceBuilder
         var readOnlyLeaf = $"!global::System.String.IsNullOrEmpty({child}.Value) && !global::System.Linq.Enumerable.Any({child}.GetChildren())";
         var skipGetter = readOnly ? readOnlyLeaf + " || " : string.Empty;
         var conversion = ScalarConversionCondition(type, child, probe);
-        if (conversion == "true")
+        if (conversion == GeneratedSource.TrueLiteral)
         {
             return GetConversion(type) is not null
                 ? $"{child}.Value is not null || IsNullValue({child}) || !global::System.Linq.Enumerable.Any({child}.GetChildren()) ? default : {getter}"
                 : DefaultValue;
         }
-        if (conversion != FalseLiteral)
+        if (conversion != GeneratedSource.FalseLiteral)
         {
             var nullValue = IsNullable(type) ? $"IsNullValue({child}) || " : string.Empty;
             return $"{skipGetter}{nullValue}({child}.Value is not null || IsNullValue({child}) || !global::System.Linq.Enumerable.Any({child}.GetChildren())) && ({conversion}) ? default : {getter}";

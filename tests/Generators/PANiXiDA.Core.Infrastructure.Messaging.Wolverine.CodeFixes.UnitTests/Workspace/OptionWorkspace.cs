@@ -15,6 +15,8 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.W
 
 internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.DiagnosticProvider, IDisposable
 {
+    private const string TrustedPlatformAssemblies = "TRUSTED_PLATFORM_ASSEMBLIES";
+    private const string UnsupportedOptionId = "PWOLVERINE101";
     private const string OptionsImport = "using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options;\n";
     private const string Adapter = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.dll";
     private const string Kafka = "Confluent.Kafka.dll";
@@ -22,7 +24,7 @@ internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.
 
     private static readonly ImmutableArray<MetadataReference> References =
     [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        .. ((string)AppContext.GetData(TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Where(path => Path.GetDirectoryName(path) == Path.GetDirectoryName(typeof(object).Assembly.Location) ||
                 Path.GetFileName(path) is Adapter or Kafka ||
                 Path.GetFileName(path).StartsWith(ExtensionsPrefix, StringComparison.Ordinal))
@@ -54,7 +56,7 @@ internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.
     internal async Task<List<CodeAction>> ActionsAsync(Document document)
     {
         var diagnostic = (await GetDocumentDiagnosticsAsync(document, Token)).ShouldHaveSingleItem();
-        diagnostic.Id.ShouldBe("PWOLVERINE101");
+        diagnostic.Id.ShouldBe(UnsupportedOptionId);
         var actions = new List<CodeAction>();
         await Provider.RegisterCodeFixesAsync(new CodeFixContext(document, diagnostic, (action, _) => actions.Add(action), Token));
         return actions;

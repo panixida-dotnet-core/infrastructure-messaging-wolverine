@@ -14,6 +14,11 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 
 public sealed class OptionBindingInitializationTests
 {
+    private const string StartupType = "Startup";
+    private const string StartupValue = "Value";
+    private const string PluginType = "Plugin";
+    private const string BindMethod = "Bind";
+
     public static Action OnUnrelatedInitialization { get; set; } = static () => { };
 
     public static string Bind<TOption>(IConfiguration configuration)
@@ -25,7 +30,7 @@ public sealed class OptionBindingInitializationTests
     [InlineData(true)]
     public void BinderShouldSupportReentrantModuleInitialization(bool referenced)
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        var references = ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path)).Cast<MetadataReference>().ToList();
         if (referenced)
         {
@@ -74,7 +79,7 @@ public sealed class OptionBindingInitializationTests
 
         RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
 
-        assembly.GetType("Startup")!.GetField("Value")!.GetValue(null).ShouldBe("localhost:9092");
+        assembly.GetType(StartupType)!.GetField(StartupValue)!.GetValue(null).ShouldBe("localhost:9092");
         unrelatedCalls.ShouldBe(0);
         RuntimeHelpers.RunModuleConstructor(unrelated.ManifestModule.ModuleHandle);
         unrelatedCalls.ShouldBe(1);
@@ -89,7 +94,7 @@ public sealed class OptionBindingInitializationTests
     [Fact(DisplayName = "Binding options with a converter does not root a collectible assembly")]
     public void BinderShouldAllowConverterAssemblyUnloading()
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        var references = ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CreateCompilation("""
             using System;
@@ -139,7 +144,7 @@ public sealed class OptionBindingInitializationTests
     [Fact(DisplayName = "Binding shared options does not prevent unloading or reloading a collectible consumer")]
     public void BinderShouldAllowSharedOptionConsumerUnloading()
     {
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        var references = ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Select(path => MetadataReference.CreateFromFile(path)).Cast<MetadataReference>().ToList();
         var shared = CreateCompilation("""
             public sealed class SharedSettings : PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options.KafkaBrokerOption;
@@ -190,7 +195,7 @@ public sealed class OptionBindingInitializationTests
         try
         {
             var assembly = GenerateAssembly(compilation, context);
-            assembly.GetType("Plugin")!.GetMethod("Bind")!.Invoke(null, null).ShouldBe(true);
+            assembly.GetType(PluginType)!.GetMethod(BindMethod)!.Invoke(null, null).ShouldBe(true);
             return new WeakReference(context);
         }
         finally

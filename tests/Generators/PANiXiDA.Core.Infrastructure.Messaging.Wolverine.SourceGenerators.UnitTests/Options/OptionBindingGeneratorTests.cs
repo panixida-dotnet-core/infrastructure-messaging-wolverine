@@ -9,12 +9,15 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Unit
 public sealed class OptionBindingGeneratorTests
 {
     internal const string UnsupportedOptionId = "PWOLVERINE101";
+    private const string DiagnosticCategory = "PWolverine";
+    private const string MissingArgumentId = "CS7036";
+
     private const string BinderKey = "PANiXiDA.Wolverine.GeneratedOptionBinder";
     private const string ComplexOptionsName = "global::PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests.Configurations.ComplexOptionBindingTests.ComplexOptions";
 
     private static readonly CSharpCompilation CompilationTemplate = CSharpCompilation.Create(
         "GeneratedOptionsTest",
-        references: ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        references: ((string)AppContext.GetData(TestMetadataNames.TrustedPlatformAssemblies)!).Split(Path.PathSeparator)
             .Where(path => path != typeof(ComplexOptionBindingTests).Assembly.Location)
             .Select(path => MetadataReference.CreateFromFile(path)),
         options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -215,7 +218,7 @@ public sealed class OptionBindingGeneratorTests
 
         var diagnostic = diagnostics.ShouldHaveSingleItem();
         diagnostic.Id.ShouldBe(UnsupportedOptionId);
-        diagnostic.Descriptor.Category.ShouldBe("PWolverine");
+        diagnostic.Descriptor.Category.ShouldBe(DiagnosticCategory);
         diagnostic.Severity.ShouldBe(DiagnosticSeverity.Error);
     }
 
@@ -301,7 +304,7 @@ public sealed class OptionBindingGeneratorTests
 
         var result = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult();
 
-        compilation.GetDiagnostics(TestContext.Current.CancellationToken).ShouldContain(diagnostic => diagnostic.Id == "CS7036");
+        compilation.GetDiagnostics(TestContext.Current.CancellationToken).ShouldContain(diagnostic => diagnostic.Id == MissingArgumentId);
         result.Diagnostics.ShouldBeEmpty();
         result.GeneratedTrees.Single().ToString().ShouldContain(".Register<global::Settings>");
     }

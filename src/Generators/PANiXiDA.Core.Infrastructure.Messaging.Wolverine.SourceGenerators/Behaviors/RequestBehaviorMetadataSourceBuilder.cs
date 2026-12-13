@@ -5,6 +5,9 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Beha
 
 internal static class RequestBehaviorMetadataSourceBuilder
 {
+    private const string BatchPrefix = "InitializeBatch";
+    private const string LevelPrefix = "InitializeLevel";
+    private const string BatchSuffix = "Batch";
     private const int StatementsPerMethod = 256;
 
     internal static string Build(IEnumerable<string> registrations)
@@ -24,12 +27,11 @@ internal static class RequestBehaviorMetadataSourceBuilder
 
         var methods = new StringBuilder();
         var calls = AppendMethods(methods, registrations.Select(registration =>
-            "global::PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generation.RequestBehaviorMetadata." + registration),
-            "InitializeBatch");
+            RequestBehaviorMetadataNames.QualifiedRegistry + "." + registration), BatchPrefix);
         var level = 0;
         while (calls.Count > StatementsPerMethod)
         {
-            calls = AppendMethods(methods, calls, "InitializeLevel" + level.ToString(CultureInfo.InvariantCulture) + "Batch");
+            calls = AppendMethods(methods, calls, LevelPrefix + level.ToString(CultureInfo.InvariantCulture) + BatchSuffix);
             level++;
         }
 

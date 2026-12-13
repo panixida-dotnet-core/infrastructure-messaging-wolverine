@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,6 +11,15 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 internal sealed partial class OptionTypeDiscovery(Compilation compilation, GenericOptionTemplates templates, bool collectTemplates, CancellationToken token)
 {
     private const string KeyValuePairName = "System.Collections.Generic.KeyValuePair`2";
+    private const string CollectionName = "System.Collections.ICollection";
+    private const string ListName = "System.Collections.IList";
+    private const string DictionaryName = "System.Collections.IDictionary";
+    private const string GenericCollectionName = "System.Collections.Generic.ICollection`1";
+    private const string GenericListName = "System.Collections.Generic.IList`1";
+    private const string GenericReadOnlyCollectionName = "System.Collections.Generic.IReadOnlyCollection`1";
+    private const string GenericReadOnlyListName = "System.Collections.Generic.IReadOnlyList`1";
+    private const string GenericDictionaryName = "System.Collections.Generic.IDictionary`2";
+    private const string GenericReadOnlyDictionaryName = "System.Collections.Generic.IReadOnlyDictionary`2";
     private const string EnumerableName = "System.Collections.IEnumerable";
     private const string GenericEnumerableName = "System.Collections.Generic.IEnumerable`1";
     private const string AsyncEnumerableName = "System.Collections.Generic.IAsyncEnumerable`1";
@@ -18,6 +29,25 @@ internal sealed partial class OptionTypeDiscovery(Compilation compilation, Gener
 
     private const string DisposeMethod = "Dispose";
     private const string DisposeAsyncMethod = "DisposeAsync";
+
+    private static readonly string[] AsyncBuilderMemberNames =
+    [
+        nameof(AsyncTaskMethodBuilder.Create),
+        nameof(AsyncTaskMethodBuilder.Task),
+        nameof(AsyncTaskMethodBuilder.Start),
+        nameof(AsyncTaskMethodBuilder.SetStateMachine),
+        nameof(AsyncTaskMethodBuilder.SetException),
+        nameof(AsyncTaskMethodBuilder.SetResult),
+        nameof(AsyncTaskMethodBuilder.AwaitOnCompleted),
+        nameof(AsyncTaskMethodBuilder.AwaitUnsafeOnCompleted),
+    ];
+    private static readonly string[] CollectionContractNames =
+    [
+        CollectionName, ListName, DictionaryName,
+        GenericCollectionName, GenericListName,
+        GenericReadOnlyCollectionName, GenericReadOnlyListName,
+        GenericDictionaryName, GenericReadOnlyDictionaryName,
+    ];
 
     private static readonly Func<ITypeSymbol, bool> IsOpenArgument = new(ContainsTypeParameter);
     private readonly HashSet<INamedTypeSymbol> types = new(SymbolEqualityComparer.Default);
@@ -29,17 +59,6 @@ internal sealed partial class OptionTypeDiscovery(Compilation compilation, Gener
     private readonly RecursionGuard activeInstanceInitializers = new();
     private readonly Dictionary<INamedTypeSymbol, MethodDispatch> methodDispatches = new(SymbolEqualityComparer.Default);
     private readonly Dictionary<(SyntaxTree Tree, int Start, int Length), (SyntaxNode Syntax, IMethodSymbol Method, bool Disposal)[]> implicitFlowCalls = [];
-    private static readonly string[] AsyncBuilderMemberNames =
-    [
-        "Create", "Task", "Start", "SetStateMachine", "SetException", "SetResult", "AwaitOnCompleted", "AwaitUnsafeOnCompleted",
-    ];
-    private static readonly string[] CollectionContractNames =
-    [
-        "System.Collections.ICollection", "System.Collections.IList", "System.Collections.IDictionary",
-        "System.Collections.Generic.ICollection`1", "System.Collections.Generic.IList`1",
-        "System.Collections.Generic.IReadOnlyCollection`1", "System.Collections.Generic.IReadOnlyList`1",
-        "System.Collections.Generic.IDictionary`2", "System.Collections.Generic.IReadOnlyDictionary`2",
-    ];
     private readonly INamedTypeSymbol[] collectionDefinitions =
         [.. CollectionContractNames.Select(compilation.GetTypeByMetadataName).OfType<INamedTypeSymbol>()];
     private readonly INamedTypeSymbol? keyValuePair = compilation.GetTypeByMetadataName(KeyValuePairName);

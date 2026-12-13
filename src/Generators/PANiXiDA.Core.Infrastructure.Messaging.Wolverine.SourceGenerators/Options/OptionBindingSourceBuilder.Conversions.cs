@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text;
 
 using Microsoft.CodeAnalysis;
@@ -6,6 +7,28 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Opti
 
 internal sealed partial class OptionBindingSourceBuilder
 {
+    private const string ConverterMethodPrefix = "CreateConverter";
+    private const string GetConverterMethod = OptionBindingNames.QualifiedRegistry + ".GetConverter";
+
+    private const string UriTypeName = "System.Uri";
+    private const string GuidTypeName = "System.Guid";
+    private const string TimeSpanTypeName = "System.TimeSpan";
+    private const string DateTimeOffsetTypeName = "System.DateTimeOffset";
+    private const string DateOnlyTypeName = "System.DateOnly";
+    private const string TimeOnlyTypeName = "System.TimeOnly";
+    private const string VersionTypeName = "System.Version";
+    private const string HalfTypeName = "System.Half";
+    private const string Int128TypeName = "System.Int128";
+    private const string UInt128TypeName = "System.UInt128";
+    private const string CultureInfoTypeName = "System.Globalization.CultureInfo";
+
+    private const string DateOnlyConverterName = "DateOnlyConverter";
+    private const string TimeOnlyConverterName = "TimeOnlyConverter";
+    private const string VersionConverterName = "VersionConverter";
+    private const string HalfConverterName = "HalfConverter";
+    private const string Int128ConverterName = "Int128Converter";
+    private const string UInt128ConverterName = "UInt128Converter";
+
     private void AppendConversionProbe(StringBuilder body, ITypeSymbol type, string variable = ConversionVariable)
     {
         if (GetCustomConverter(type) is not null)
@@ -29,7 +52,7 @@ internal sealed partial class OptionBindingSourceBuilder
             return $"{nullValue}({probe} ??= ((global::System.ComponentModel.TypeConverter){converter}).CanConvertFrom(typeof(string))) == true";
         }
 
-        return CanConvertScalar(type) ? "true" : FalseLiteral;
+        return CanConvertScalar(type) ? GeneratedSource.TrueLiteral : GeneratedSource.FalseLiteral;
     }
 
     private string? GetCustomConverter(ITypeSymbol type)
@@ -47,7 +70,7 @@ internal sealed partial class OptionBindingSourceBuilder
 
         if (!converterMethods.TryGetValue(converter, out var method))
         {
-            method = $"CreateConverter{optionIndex}_{converterMethods.Count}";
+            method = $"{ConverterMethodPrefix}{optionIndex}_{converterMethods.Count}";
             converterMethods.Add(converter, method);
             source.Append($"    private static global::System.ComponentModel.TypeConverter {method}()\n    {{\n");
             AppendInvocation(source, $"return {converter};");
@@ -55,7 +78,7 @@ internal sealed partial class OptionBindingSourceBuilder
         }
 
         var convertedType = IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
-        return $"{OptionBindingNames.QualifiedRegistry}.GetConverter<{Name(convertedType)}>(static () => {method}())";
+        return $"{GetConverterMethod}<{Name(convertedType)}>(static () => {method}())";
     }
 
     private static bool CanConvertScalar(ITypeSymbol type)
@@ -89,40 +112,40 @@ internal sealed partial class OptionBindingSourceBuilder
             return $"({typeName})new global::System.ComponentModel.EnumConverter(typeof({typeName})).ConvertFromInvariantString(value)!";
         }
 
-        if (type.ToDisplayString() == "System.Uri")
+        if (type.ToDisplayString() == UriTypeName)
         {
             return $"({typeName})new global::System.UriTypeConverter().ConvertFromInvariantString(value)!";
         }
 
         var converter = type.SpecialType switch
         {
-            SpecialType.System_String => "StringConverter",
-            SpecialType.System_Boolean => "BooleanConverter",
-            SpecialType.System_Char => "CharConverter",
-            SpecialType.System_Byte => "ByteConverter",
-            SpecialType.System_SByte => "SByteConverter",
-            SpecialType.System_Int16 => "Int16Converter",
-            SpecialType.System_UInt16 => "UInt16Converter",
-            SpecialType.System_Int32 => "Int32Converter",
-            SpecialType.System_UInt32 => "UInt32Converter",
-            SpecialType.System_Int64 => "Int64Converter",
-            SpecialType.System_UInt64 => "UInt64Converter",
-            SpecialType.System_Single => "SingleConverter",
-            SpecialType.System_Double => "DoubleConverter",
-            SpecialType.System_Decimal => "DecimalConverter",
-            SpecialType.System_DateTime => "DateTimeConverter",
+            SpecialType.System_String => nameof(StringConverter),
+            SpecialType.System_Boolean => nameof(BooleanConverter),
+            SpecialType.System_Char => nameof(CharConverter),
+            SpecialType.System_Byte => nameof(ByteConverter),
+            SpecialType.System_SByte => nameof(SByteConverter),
+            SpecialType.System_Int16 => nameof(Int16Converter),
+            SpecialType.System_UInt16 => nameof(UInt16Converter),
+            SpecialType.System_Int32 => nameof(Int32Converter),
+            SpecialType.System_UInt32 => nameof(UInt32Converter),
+            SpecialType.System_Int64 => nameof(Int64Converter),
+            SpecialType.System_UInt64 => nameof(UInt64Converter),
+            SpecialType.System_Single => nameof(SingleConverter),
+            SpecialType.System_Double => nameof(DoubleConverter),
+            SpecialType.System_Decimal => nameof(DecimalConverter),
+            SpecialType.System_DateTime => nameof(DateTimeConverter),
             _ => type.ToDisplayString() switch
             {
-                "System.Guid" => "GuidConverter",
-                "System.TimeSpan" => "TimeSpanConverter",
-                "System.DateTimeOffset" => "DateTimeOffsetConverter",
-                "System.DateOnly" => "DateOnlyConverter",
-                "System.TimeOnly" => "TimeOnlyConverter",
-                "System.Version" => "VersionConverter",
-                "System.Half" => "HalfConverter",
-                "System.Int128" => "Int128Converter",
-                "System.UInt128" => "UInt128Converter",
-                "System.Globalization.CultureInfo" => "CultureInfoConverter",
+                GuidTypeName => nameof(GuidConverter),
+                TimeSpanTypeName => nameof(TimeSpanConverter),
+                DateTimeOffsetTypeName => nameof(DateTimeOffsetConverter),
+                DateOnlyTypeName => DateOnlyConverterName,
+                TimeOnlyTypeName => TimeOnlyConverterName,
+                VersionTypeName => VersionConverterName,
+                HalfTypeName => HalfConverterName,
+                Int128TypeName => Int128ConverterName,
+                UInt128TypeName => UInt128ConverterName,
+                CultureInfoTypeName => nameof(CultureInfoConverter),
                 _ => null,
             },
         };

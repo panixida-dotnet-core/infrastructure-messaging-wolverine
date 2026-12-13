@@ -4,6 +4,8 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared;
+
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Behaviors;
 
 /// <summary>
@@ -14,18 +16,17 @@ public sealed partial class RequestBehaviorMetadataGenerator : IIncrementalGener
 {
     private const string ApplicationAssembly = "PANiXiDA.Core.Application";
     private const string DomainAssembly = "PANiXiDA.Core.Domain";
-    private const string AdapterAssembly = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine";
     private const string HintName = "RequestBehaviorMetadata.g.cs";
     private const string RequestContract = ApplicationAssembly + ".Messaging.Mediator.Contracts.IRequest`1";
     private const string MessageContract = DomainAssembly + ".Abstractions.IMessage";
-    private const string ContractNamespace = "PANiXiDA.Core.Application.Messaging.Behaviors.Abstractions.";
+    private const string ContractNamespace = ApplicationAssembly + ".Messaging.Behaviors.Abstractions.";
     private const string ResultName = "PANiXiDA.Core.ResultPattern.Result";
-    private static readonly string[] contractNames =
-    [
-        ContractNamespace + "IBeforeMessageBehavior`1",
-        ContractNamespace + "IAfterMessageBehavior`2",
-        ContractNamespace + "IFinallyMessageBehavior`2"
-    ];
+    private const string BeforeContract = ContractNamespace + "IBeforeMessageBehavior`1";
+    private const string AfterContract = ContractNamespace + "IAfterMessageBehavior`2";
+    private const string FinallyContract = ContractNamespace + "IFinallyMessageBehavior`2";
+    private const string RegisterMessageMethod = "RegisterMessage";
+
+    private static readonly string[] ContractNames = [BeforeContract, AfterContract, FinallyContract];
 
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -69,27 +70,26 @@ public sealed partial class RequestBehaviorMetadataGenerator : IIncrementalGener
         ImmutableArray<ImmutableArray<INamedTypeSymbol>> referencedTypes,
         CancellationToken token)
     {
-        if (compilation.GetTypeByMetadataName(AdapterAssembly + ".Generation.RequestBehaviorMetadata") is null)
+        if (compilation.GetTypeByMetadataName(RequestBehaviorMetadataNames.Registry) is null)
         {
             return string.Empty;
         }
 
-        var contracts = contractNames
+        var contracts = ContractNames
             .Select(compilation.GetTypeByMetadataName)
             .OfType<INamedTypeSymbol>()
             .ToArray();
         var requestContract = compilation.GetTypeByMetadataName(RequestContract);
         var messageContract = compilation.GetTypeByMetadataName(MessageContract);
         var resultBase = compilation.GetTypeByMetadataName(ResultName);
-        if (contracts.Length != contractNames.Length || requestContract is null || messageContract is null || resultBase is null)
+        if (contracts.Length != ContractNames.Length || requestContract is null || messageContract is null || resultBase is null)
         {
             return string.Empty;
         }
 
         var assemblies = compilation.SourceModule.ReferencedAssemblySymbols
-            .Where(assembly => assembly.Name == ApplicationAssembly || assembly.Name == DomainAssembly || assembly.Name == AdapterAssembly ||
-                assembly.Modules.Any(module => module.ReferencedAssemblySymbols.Any(reference =>
-                    reference.Name == ApplicationAssembly || reference.Name == DomainAssembly || reference.Name == AdapterAssembly)))
+            .Where(assembly => IsMessagingAssembly(assembly) ||
+                assembly.Modules.Any(module => module.ReferencedAssemblySymbols.Any(IsMessagingAssembly)))
             .Concat([compilation.Assembly])
             .ToArray();
         var types = DiscoverTypes(compilation, assemblies, token);
@@ -105,7 +105,8 @@ public sealed partial class RequestBehaviorMetadataGenerator : IIncrementalGener
         {
             var isRequest = message.AllInterfaces.Any(contract =>
                 SymbolEqualityComparer.Default.Equals(contract.OriginalDefinition, requestContract));
-            registrations.Add($"RegisterMessage(typeof({TypeName(message)}), {(isRequest ? "true" : "false")});");
+            var requestFlag = isRequest ? GeneratedSource.TrueLiteral : GeneratedSource.FalseLiteral;
+            registrations.Add($"{RegisterMessageMethod}(typeof({TypeName(message)}), {requestFlag});");
         }
 
         foreach (var behavior in behaviors)
@@ -116,6 +117,9 @@ public sealed partial class RequestBehaviorMetadataGenerator : IIncrementalGener
         AddBindings(compilation, registrations, behaviors, contracts, pairs, types, token);
         return RequestBehaviorMetadataSourceBuilder.Build(registrations);
     }
+
+    private static bool IsMessagingAssembly(IAssemblySymbol assembly)
+        => assembly.Name is ApplicationAssembly or DomainAssembly or WolverineConventions.AdapterAssembly;
 
     private static bool IsContract(
         INamedTypeSymbol type,

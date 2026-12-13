@@ -9,6 +9,11 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Vali
 
 internal sealed class ValidatorRegistrationSourceBuilder
 {
+    private const string ValidatorsType = "GeneratedWolverineValidators";
+    private const string RegisterAssembliesMethod = "RegisterAssemblies";
+    private const string DependencyInjection = "global::Microsoft.Extensions.DependencyInjection.";
+    private const string DescriptorExtensions = DependencyInjection + "Extensions.ServiceCollectionDescriptorExtensions";
+    private const string ScopedDescriptor = DependencyInjection + "ServiceDescriptor.Scoped";
     private const string TypeOfPrefix = "typeof(";
 
     private readonly StringBuilder source = new($$"""
@@ -17,13 +22,13 @@ internal sealed class ValidatorRegistrationSourceBuilder
 
         {{GeneratedSource.Attribute}}
         [global::System.Obsolete("Generated code may reference obsolete validators.")]
-        file static class GeneratedWolverineValidators
+        file static class {{ValidatorsType}}
         {
             [global::System.Runtime.CompilerServices.ModuleInitializer]
             internal static void Initialize()
             {
-                var assembly = typeof(GeneratedWolverineValidators).Assembly;
-                global::{{ValidatorRegistrationNames.Registry}}.RegisterAssemblies(
+                var assembly = typeof({{ValidatorsType}}).Assembly;
+                global::{{ValidatorRegistrationNames.Registry}}.{{RegisterAssembliesMethod}}(
                     assembly,
 
         """);
@@ -61,10 +66,9 @@ internal sealed class ValidatorRegistrationSourceBuilder
         }
 
         source.Append("            static services =>\n            {\n")
-            .Append("                global::Microsoft.Extensions.DependencyInjection.Extensions.")
-            .Append("ServiceCollectionDescriptorExtensions.TryAddEnumerable(\n")
+            .Append(' ', 16).Append(DescriptorExtensions).Append(".TryAddEnumerable(\n")
             .Append("                    services,\n")
-            .Append("                    global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped(\n")
+            .Append(' ', 20).Append(ScopedDescriptor).Append("(\n")
             .Append(' ', 24)
             .Append(TypeOfPrefix)
             .Append(contract.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
@@ -73,10 +77,9 @@ internal sealed class ValidatorRegistrationSourceBuilder
             .Append(TypeOfPrefix)
             .Append(typeName)
             .Append(")));\n")
-            .Append("                global::Microsoft.Extensions.DependencyInjection.Extensions.")
-            .Append("ServiceCollectionDescriptorExtensions.TryAdd(\n")
+            .Append(' ', 16).Append(DescriptorExtensions).Append(".TryAdd(\n")
             .Append("                    services,\n")
-            .Append("                    global::Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Scoped(\n")
+            .Append(' ', 20).Append(ScopedDescriptor).Append("(\n")
             .Append(' ', 24)
             .Append(TypeOfPrefix)
             .Append(typeName)

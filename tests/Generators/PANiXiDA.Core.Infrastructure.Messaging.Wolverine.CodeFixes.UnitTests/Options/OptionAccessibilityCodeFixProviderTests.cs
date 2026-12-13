@@ -6,6 +6,7 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.O
 
 public sealed partial class OptionAccessibilityCodeFixProviderTests
 {
+    private const string OptionHintName = "OptionBindings.g.cs";
     private const string SimpleOptions = "class Owner { private sealed class Settings : KafkaBrokerOption; }";
 
     [Fact(DisplayName = "The option fix changes only the private token and enables a generated binder")]
@@ -29,7 +30,7 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
         text.ToString().ShouldBe(original.Replace("private /* broker */", "internal /* broker */"));
         (await workspace.GetAllDiagnosticsAsync(changed.Project, OptionWorkspace.Token)).ShouldBeEmpty();
         var generated = (await changed.Project.GetSourceGeneratedDocumentsAsync(OptionWorkspace.Token))
-            .Single(item => item.Name == "OptionBindings.g.cs");
+            .Single(item => item.Name == OptionHintName);
         (await generated.GetTextAsync(OptionWorkspace.Token)).ToString().ShouldContain(".Register<global::Owner.Settings>");
         var compilation = await changed.Project.GetCompilationAsync(OptionWorkspace.Token);
         compilation!.GetDiagnostics(OptionWorkspace.Token).ShouldNotContain(error => error.Severity == DiagnosticSeverity.Error);

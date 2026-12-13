@@ -11,6 +11,7 @@ internal sealed partial class OptionTypeDiscovery
 {
     private const string AddMethod = "Add";
     private const string SpreadItemName = "__wolverineSpreadItem";
+    private const string ImplicitType = "var";
     private const string ActionType = "global::System.Action";
 
     private void VisitCollectionExpression(SemanticModel model, CollectionExpressionSyntax collection, TypeSubstitutions substitutions)
@@ -56,7 +57,7 @@ internal sealed partial class OptionTypeDiscovery
 
     private static ForEachStatementInfo BindSpreadIteration(SemanticModel model, SpreadElementSyntax spread)
     {
-        var loop = SyntaxFactory.ForEachStatement(SyntaxFactory.IdentifierName("var"),
+        var loop = SyntaxFactory.ForEachStatement(SyntaxFactory.IdentifierName(ImplicitType),
             SyntaxFactory.Identifier(SpreadItemName), spread.Expression.WithoutTrivia(), SyntaxFactory.Block());
         if (model.TryGetSpeculativeSemanticModel(spread.SpanStart, loop, out var body))
         {

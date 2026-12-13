@@ -141,10 +141,14 @@ public sealed partial class RequestBehaviorMetadataGeneratorTests
     [Fact(DisplayName = "Request pair equality compares both compiler symbols")]
     public void RequestPairEqualityShouldCompareBothSymbols()
     {
-        var compilation = CSharpCompilation.Create("Pairs", [CSharpSyntaxTree.ParseText("class A; class B;", cancellationToken: TestContext.Current.CancellationToken)]);
-        var a = compilation.GetTypeByMetadataName("A")!;
-        var b = compilation.GetTypeByMetadataName("B")!;
-        var comparerType = typeof(RequestBehaviorMetadataGenerator).GetNestedType("RequestPairComparer", System.Reflection.BindingFlags.NonPublic)!;
+        const string firstType = "A";
+        const string secondType = "B";
+        const string comparerName = "RequestPairComparer";
+        const string source = $"class {firstType}; class {secondType};";
+        var compilation = CSharpCompilation.Create("Pairs", [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)]);
+        var a = compilation.GetTypeByMetadataName(firstType)!;
+        var b = compilation.GetTypeByMetadataName(secondType)!;
+        var comparerType = typeof(RequestBehaviorMetadataGenerator).GetNestedType(comparerName, System.Reflection.BindingFlags.NonPublic)!;
         var comparer = (IEqualityComparer<(INamedTypeSymbol, INamedTypeSymbol)>)Activator.CreateInstance(comparerType, nonPublic: true)!;
 
         comparer.Equals((a, b), (a, b)).ShouldBeTrue();

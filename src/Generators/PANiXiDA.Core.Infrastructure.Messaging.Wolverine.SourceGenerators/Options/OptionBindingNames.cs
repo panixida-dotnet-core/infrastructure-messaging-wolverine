@@ -1,7 +1,11 @@
+using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Shared;
+
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
 
 internal static class OptionBindingNames
 {
-    internal const string Registry = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generation.OptionBindingRegistry";
+    internal const string Registry = WolverineConventions.GenerationNamespace + ".OptionBindingRegistry";
     internal const string QualifiedRegistry = "global::" + Registry;
+    internal const string ParseMethod = QualifiedRegistry + ".Parse";
+    internal const string AssemblyMetadataPrefix = "[assembly: global::System.Reflection.AssemblyMetadata(";
 }
