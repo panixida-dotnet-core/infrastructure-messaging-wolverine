@@ -64,7 +64,7 @@ public sealed partial class OptionAccessibilityCodeFixProvider : CodeFixProvider
         }
 
         var model = await document.GetSemanticModelAsync(token).ConfigureAwait(false);
-        if (model is null || IsGenerated(document, root, model.Compilation, token) ||
+        if (model is null || IsGenerated(document, root) ||
             model.GetDeclaredSymbol(declaration, token) is not { } type ||
             !IsEligible(type, name, model.Compilation))
         {

@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CodeFixes;
+using Microsoft.CodeAnalysis.Text;
 
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.Options;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.Workspace;
@@ -50,6 +51,34 @@ public sealed partial class OptionAccessibilityCodeFixProviderTests
         using var workspace = new OptionWorkspace();
         var document = workspace.AddDocument(code);
         var context = new FixAllContext(document, workspace.Provider, FixAllScope.Document, key,
+            workspace.Provider.FixableDiagnosticIds, workspace, OptionWorkspace.Token);
+
+        var action = await workspace.Provider.GetFixAllProvider().GetFixAsync(context);
+
+        action.ShouldBeNull();
+    }
+
+    [Fact(DisplayName = "Fix All ignores diagnostics from an earlier document snapshot")]
+    public async Task FixAllShouldIgnoreStaleTrees()
+    {
+        using var workspace = new OptionWorkspace();
+        var original = workspace.AddDocument(SimpleOptions);
+        var current = original.WithText(SourceText.From("class Unrelated;"));
+        using var previous = new OptionWorkspace(original.Project);
+        var context = new FixAllContext(current, workspace.Provider, FixAllScope.Project, null,
+            workspace.Provider.FixableDiagnosticIds, previous, OptionWorkspace.Token);
+
+        var action = await workspace.Provider.GetFixAllProvider().GetFixAsync(context);
+
+        action.ShouldBeNull();
+    }
+
+    [Fact(DisplayName = "Unsupported Fix All scopes cannot widen a project by accident")]
+    public async Task FixAllShouldIgnoreCustomScope()
+    {
+        using var workspace = new OptionWorkspace();
+        var document = workspace.AddDocument(SimpleOptions);
+        var context = new FixAllContext(document, workspace.Provider, FixAllScope.Custom, null,
             workspace.Provider.FixableDiagnosticIds, workspace, OptionWorkspace.Token);
 
         var action = await workspace.Provider.GetFixAllProvider().GetFixAsync(context);

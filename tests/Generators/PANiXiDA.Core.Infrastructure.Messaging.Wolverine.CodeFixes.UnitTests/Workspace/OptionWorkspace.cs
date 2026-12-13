@@ -13,7 +13,7 @@ using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.SourceGenerators.Options;
 
 namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.CodeFixes.UnitTests.Workspace;
 
-internal sealed class OptionWorkspace : FixAllContext.DiagnosticProvider, IDisposable
+internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.DiagnosticProvider, IDisposable
 {
     private const string OptionsImport = "using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options;\n";
     private const string Adapter = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.dll";
@@ -77,6 +77,7 @@ internal sealed class OptionWorkspace : FixAllContext.DiagnosticProvider, IDispo
 
     public override async Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken)
     {
+        project = snapshot ?? project;
         var trees = await Task.WhenAll(project.Documents.Select(document => document.GetSyntaxTreeAsync(cancellationToken)));
         var compilation = CSharpCompilation.Create(project.AssemblyName, trees!, References, (CSharpCompilationOptions)project.CompilationOptions!);
         return CSharpGeneratorDriver.Create(new OptionBindingGenerator()).RunGenerators(compilation, cancellationToken)
