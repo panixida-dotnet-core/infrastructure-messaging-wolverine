@@ -371,7 +371,6 @@ public static class HostBuilderExtensions
         options.ApplicationAssembly = ResolveApplicationAssembly();
         options.CodeGeneration.TypeLoadMode = TypeLoadMode.Auto;
         options.ServiceLocationPolicy = ServiceLocationPolicy.AlwaysAllowed;
-        options.MultipleHandlerBehavior = MultipleHandlerBehavior.Separated;
         options.Durability.MessageIdentity = MessageIdentity.IdAndDestination;
 
         ConfigureInboxOutbox(

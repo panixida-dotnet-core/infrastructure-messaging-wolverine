@@ -32,21 +32,21 @@ It provides an in-process mediator, in-process domain event publishing by defaul
 
 ### Requirements
 
-- .NET 10 SDK
+- .NET SDK 10.0.400 or later for the bundled Roslyn 5.9 generators and analyzer
 - PostgreSQL for Wolverine message storage
-- Kafka only when external event topics are registered
+- Kafka 4.0 or later for consumers of external Kafka topics
 
-Kafka and recurring-command option binding is generated at compile time, including derived `TOption` models; existing registration calls are unchanged.
+The package generates binders for Kafka and recurring-command options at compile time, including derived `TOption` models.
 Closed generic options are discovered through helpers in the current compilation and in referenced projects built with the Wolverine generator.
-Full Native AOT support is not currently provided: the mediator still uses Wolverine runtime compilation and EF Core.
+The mediator requires Wolverine runtime compilation and EF Core and does not support full Native AOT.
 
 ### Installation
 
-Reference the package with its analyzer assets enabled:
+Keep analyzer assets enabled when referencing the package.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine" Version="6.0.*" />
+  <PackageReference Include="PANiXiDA.Core.Infrastructure.Messaging.Wolverine" Version="7.0.*" />
 </ItemGroup>
 ```
 
@@ -261,17 +261,33 @@ builder.Host.UseWolverineMediator<AppDbContext>(
       "UserCreated": {
         "TopicName": "users.created",
         "ConsumerGroupId": "users-service",
-        "AutoOffsetReset": "Earliest",
-        "GroupProtocol": "Consumer"
+        "AutoOffsetReset": "ByDuration",
+        "AutoOffsetResetDuration": "1.00:00:00"
       }
     }
   }
 }
 ```
 
-`GroupProtocol: Consumer` enables KIP-848 incremental rebalancing and requires Kafka 4.0 or later.
-Set it explicitly per consumer; the client defaults to `Classic` when it is omitted.
-With `Consumer`, heartbeat intervals, session timeouts, and partition assignment are controlled by the broker.
+Wolverine 7 uses Dekaf and KIP-848. Consumers require Kafka 4.0 or later.
+The broker controls heartbeat intervals, session timeouts and partition assignment.
+
+A consumer resumes from its committed offset when available. `AutoOffsetReset` selects a starting point for a partition
+without a usable offset. Omit the setting to inherit the broker configuration. Dekaf defaults to `Latest`.
+
+| Policy | Starting point |
+| --- | --- |
+| `Earliest` | First retained record |
+| `Latest` | End of the partition, skipping existing records |
+| `None` | Report an error when the offset is unavailable |
+| `ByDuration` | First record at or after the current UTC time minus `AutoOffsetResetDuration` |
+
+Set `AutoOffsetResetDuration` only when using `ByDuration`. This policy requires a non-negative `TimeSpan`.
+The resulting start time must be on or after January 1, 1970 UTC.
+The example above looks back one day. Changing this setting does not rewind a group with committed offsets.
+
+Broker registration uses the `ConsistentRandom` partitioner for keyed records. If you supply separate topic-level producer options, choose the partitioner there as well.
+Custom Wolverine configuration callbacks receive Wolverine 7 options. Idempotent producers require `Acks.All`.
 
 Producers use the durable outbox; consumers use the durable inbox. Events without a Kafka producer remain in-process.
 For named brokers, set the same `BrokerName` in broker and route settings. Custom configuration paths are supported:
@@ -285,10 +301,10 @@ options.AddConsumer<UserCreated>("External:Consumers");
 `AddKafkaBroker<TOption>()`, `AddKafkaProducer<TOption, TEvent>()`, and
 `AddKafkaConsumer<TOption, TEvent>()` bind sections named after their option types.
 
-The bundled generator binds Kafka and recurring-command options without reflection. Registration calls and configuration keys stay unchanged.
+The bundled generator binds Kafka and recurring-command options without reflection.
 It supports accessible concrete models, nested objects, records, collections, public `init`/`required` properties, defaults, inheritance and `ConfigurationKeyName`.
 Binders from the options' declaring assembly are reused by consumers.
-Calls made before generated module initialization completes locate the generated registrar through assembly attributes; property binding still uses generated code.
+Before module initialization completes, registration calls locate the generated registrar through assembly attributes. The generated binder sets the option properties.
 
 Requirements and limits:
 
@@ -300,7 +316,7 @@ Requirements and limits:
 - Custom `TypeConverter` types must be accessible, with a public parameterless or `System.Type` constructor; Native AOT publishing also requires their implementations to support trimming/Native AOT.
 
 These model restrictions apply to regular builds as well as Native AOT; there is no reflection-based binding fallback.
-Generated option binding has been validated with Native AOT. Full Native AOT support for the mediator is not currently provided because it still uses Wolverine runtime compilation and EF Core.
+Generated option binding has been validated with Native AOT.
 
 ## EF Core Storage
 

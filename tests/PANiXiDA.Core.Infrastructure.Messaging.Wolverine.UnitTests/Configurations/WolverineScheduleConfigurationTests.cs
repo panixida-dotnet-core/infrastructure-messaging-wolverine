@@ -23,7 +23,7 @@ public sealed class WolverineScheduleConfigurationTests
             throw new InvalidOperationException("A factory must not execute during registration."));
 
         result.ShouldBeSameAs(schedules);
-        options.Durability.EnableRecurringMessages.ShouldBeTrue();
+        options.Schedules.ShouldHaveSingleItem();
         var schedule = options.Schedules.FindByName("configured-command");
         schedule.ShouldNotBeNull();
         schedule.MessageType.ShouldBe(typeof(TestCommand));
@@ -56,7 +56,7 @@ public sealed class WolverineScheduleConfigurationTests
             throw new InvalidOperationException("A disabled factory must not execute."));
 
         result.ShouldBeSameAs(schedules);
-        options.Durability.EnableRecurringMessages.ShouldBeFalse();
+        options.Schedules.ShouldBeEmpty();
         options.Schedules.FindByName("test-command").ShouldBeNull();
     }
 
@@ -101,7 +101,7 @@ public sealed class WolverineScheduleConfigurationTests
         exception.OptionsName.ShouldBe(nameof(TestRecurringCommandOption));
         exception.OptionsType.ShouldBe(typeof(TestRecurringCommandOption));
         exception.Failures.ShouldContain($"TestRecurringCommandOption:{setting} must not be empty.");
-        options.Durability.EnableRecurringMessages.ShouldBeFalse();
+        options.Schedules.ShouldBeEmpty();
     }
 
     [Fact(DisplayName = "Recurring commands support one-second cron schedules")]
@@ -114,7 +114,7 @@ public sealed class WolverineScheduleConfigurationTests
 
         schedules.AddRecurringCommand<TestRecurringCommandOption, TestCommand>(_ => new TestCommand(Guid.NewGuid()));
 
-        options.Durability.EnableRecurringMessages.ShouldBeTrue();
+        options.Schedules.ShouldHaveSingleItem();
         var schedule = options.Schedules.FindByName("test-command");
         schedule.ShouldNotBeNull();
         schedule.Schedule.Expression.ShouldBe("* * * * * *");

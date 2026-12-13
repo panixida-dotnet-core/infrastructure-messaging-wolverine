@@ -21,7 +21,7 @@ internal sealed class OptionWorkspace(Project? snapshot = null) : FixAllContext.
     private const string UnsupportedOptionId = "PWOLVERINE101";
     private const string OptionsImport = "using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Options;\n";
     private const string Adapter = "PANiXiDA.Core.Infrastructure.Messaging.Wolverine.dll";
-    private const string Kafka = "Confluent.Kafka.dll";
+    private const string Kafka = "Dekaf.dll";
     private const string ExtensionsPrefix = "Microsoft.Extensions.";
 
     private static readonly ImmutableArray<MetadataReference> References =

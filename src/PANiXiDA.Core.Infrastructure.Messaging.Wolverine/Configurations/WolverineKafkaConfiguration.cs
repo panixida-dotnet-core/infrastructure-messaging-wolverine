@@ -1,3 +1,5 @@
+using Dekaf.Producer;
+
 using Microsoft.Extensions.Configuration;
 
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Generation;
@@ -46,8 +48,7 @@ public sealed class WolverineKafkaConfiguration
     public KafkaListenerConfiguration AddConsumer<TEvent>(string parentSectionName = "Messaging:Consumers")
         where TEvent : DomainEvent
     {
-        var option = GetRequiredOption<KafkaConsumerOption>($"{parentSectionName}:{typeof(TEvent).Name}");
-        return RegisterKafkaConsumer<TEvent>(option);
+        return RegisterKafkaConsumer<KafkaConsumerOption, TEvent>($"{parentSectionName}:{typeof(TEvent).Name}");
     }
 
     /// <summary>
@@ -98,9 +99,7 @@ public sealed class WolverineKafkaConfiguration
         where TOption : KafkaConsumerOption, new()
         where TEvent : DomainEvent
     {
-        var option = GetRequiredOption<TOption>();
-
-        return RegisterKafkaConsumer<TEvent>(option);
+        return RegisterKafkaConsumer<TOption, TEvent>(typeof(TOption).Name);
     }
 
     private KafkaTransportExpression RegisterKafkaBroker(KafkaBrokerOption option)
@@ -112,11 +111,13 @@ public sealed class WolverineKafkaConfiguration
                 nameof(option));
         }
 
-        return string.IsNullOrWhiteSpace(option.BrokerName)
+        var broker = string.IsNullOrWhiteSpace(option.BrokerName)
             ? wolverineOptions.UseKafka(option.BootstrapServers)
             : wolverineOptions.AddNamedKafkaBroker(
                 new BrokerName(option.BrokerName),
                 option.BootstrapServers);
+
+        return broker.ConfigureProducers(config => config.Partitioner ??= PartitionerType.ConsistentRandom);
     }
 
     private KafkaSubscriberConfiguration RegisterKafkaProducer<TEvent>(KafkaProducerOption option)
@@ -134,10 +135,13 @@ public sealed class WolverineKafkaConfiguration
         return subscriber.UseDurableOutbox();
     }
 
-    private KafkaListenerConfiguration RegisterKafkaConsumer<TEvent>(KafkaConsumerOption option)
+    private KafkaListenerConfiguration RegisterKafkaConsumer<TOption, TEvent>(string sectionName)
+        where TOption : KafkaConsumerOption, new()
         where TEvent : DomainEvent
     {
+        var option = GetRequiredOption<TOption>(sectionName);
         ValidateTopicName(option.TopicName);
+        KafkaConsumerOptionValidator.Validate(option, configuration.GetSection(sectionName));
 
         var listener = string.IsNullOrWhiteSpace(option.BrokerName)
             ? wolverineOptions.ListenToKafkaTopic(option.TopicName)
@@ -147,9 +151,7 @@ public sealed class WolverineKafkaConfiguration
 
         listener.DefaultIncomingMessage<TEvent>();
 
-        if (!string.IsNullOrWhiteSpace(option.ConsumerGroupId) ||
-            option.AutoOffsetReset.HasValue ||
-            option.GroupProtocol.HasValue)
+        if (!string.IsNullOrWhiteSpace(option.ConsumerGroupId) || option.AutoOffsetReset.HasValue)
         {
             listener.ConfigureConsumer(config =>
             {
@@ -158,15 +160,8 @@ public sealed class WolverineKafkaConfiguration
                     config.GroupId = option.ConsumerGroupId;
                 }
 
-                if (option.AutoOffsetReset.HasValue)
-                {
-                    config.AutoOffsetReset = option.AutoOffsetReset.Value;
-                }
-
-                if (option.GroupProtocol.HasValue)
-                {
-                    config.GroupProtocol = option.GroupProtocol.Value;
-                }
+                config.AutoOffsetReset = option.AutoOffsetReset;
+                config.AutoOffsetResetDuration = option.AutoOffsetResetDuration;
             });
         }
 

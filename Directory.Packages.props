@@ -4,8 +4,8 @@
         <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     </PropertyGroup>
     <ItemGroup>
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.0.0"
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0"
                         Condition="$(MSBuildProjectName.Contains('.CodeFixes'))" />
         <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.0.4" />
         <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="1.8.1" />
@@ -17,11 +17,11 @@
         <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
         <PackageVersion Include="Testcontainers.Kafka" Version="4.14.0" />
         <PackageVersion Include="Testcontainers.PostgreSql" Version="4.14.0" />
-        <PackageVersion Include="WolverineFx" Version="6.68.4" />
-        <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="6.68.4" />
-        <PackageVersion Include="WolverineFx.Kafka" Version="6.68.4" />
-        <PackageVersion Include="WolverineFx.Postgresql" Version="6.68.4" />
-        <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.68.4" />
+        <PackageVersion Include="WolverineFx" Version="7.0.2" />
+        <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="7.0.2" />
+        <PackageVersion Include="WolverineFx.Kafka" Version="7.0.2" />
+        <PackageVersion Include="WolverineFx.Postgresql" Version="7.0.2" />
+        <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="7.0.2" />
         <PackageVersion Include="xunit.v3" Version="3.2.2" />
         <PackageVersion Include="Shouldly" Version="4.3.0" />
     </ItemGroup>
