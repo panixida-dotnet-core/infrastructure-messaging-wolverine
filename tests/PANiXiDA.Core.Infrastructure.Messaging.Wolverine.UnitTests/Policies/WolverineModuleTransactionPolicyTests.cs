@@ -3,6 +3,7 @@ using JasperFx.CodeGeneration;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.Policies;
 using PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests.TestDoubles;
 
+using Wolverine.Attributes;
 using Wolverine.Persistence;
 using Wolverine.Persistence.Sagas;
 using Wolverine.Runtime.Handlers;
@@ -11,6 +12,21 @@ namespace PANiXiDA.Core.Infrastructure.Messaging.Wolverine.UnitTests.Policies;
 
 public sealed class WolverineModuleTransactionPolicyTests
 {
+    [Theory(DisplayName = "Module transactions leave requests and explicit transaction policies alone")]
+    [InlineData(typeof(ResultHandler), nameof(ResultHandler.Handle))]
+    [InlineData(typeof(EventHandlers), nameof(EventHandlers.WithTransaction))]
+    [InlineData(typeof(EventHandlers), nameof(EventHandlers.WithoutTransaction))]
+    public void ApplyShouldSkipHandlersWithTheirOwnTransactionPolicy(Type handlerType, string methodName)
+    {
+        var chain = HandlerChain.For(handlerType, methodName, new HandlerGraph());
+        var rules = CreateRules(PersistenceFrameProviderProxy.Create(canApply: true, out var provider));
+
+        new WolverineModuleTransactionPolicy().Apply([chain], rules, null!);
+
+        provider.ApplyTransactionSupportCallCount.ShouldBe(0);
+        chain.IsTransactional.ShouldBeFalse();
+    }
+
     [Fact(DisplayName = "Apply skips event handler without a matching persistence provider")]
     public void ApplyShouldSkipEventHandlerWithoutMatchingPersistenceProvider()
     {
@@ -80,5 +96,14 @@ public sealed class WolverineModuleTransactionPolicyTests
             providers.ToList();
 
         return rules;
+    }
+
+    private static class EventHandlers
+    {
+        [Transactional]
+        public static void WithTransaction(TestDomainEvent message) => _ = message;
+
+        [NonTransactional]
+        public static void WithoutTransaction(TestDomainEvent message) => _ = message;
     }
 }
