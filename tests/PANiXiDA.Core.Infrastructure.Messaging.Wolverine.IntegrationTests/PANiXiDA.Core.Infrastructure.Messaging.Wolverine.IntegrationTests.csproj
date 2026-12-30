@@ -19,7 +19,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <CompilerVisibleProperty Include="IsTestingPlatformApplication" />
         <Using Include="PANiXiDA.Core.Application.Messaging.EventBus" />
         <Using Include="PANiXiDA.Core.Application.Messaging.EventBus.Handlers" />
         <Using Include="PANiXiDA.Core.Application.Messaging.Mediator" />
